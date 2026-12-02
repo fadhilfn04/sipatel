@@ -357,7 +357,6 @@ export interface CreateDanaKematianInput {
   cabang_asal_melapor: string;
   cabang_nama_pelapor?: string;
   cabang_nik_pelapor?: string;
-  kode_cabang?: string;
   cabang_tanggal_awal_terima_berkas?: string;
   cabang_tanggal_kirim_ke_pusat?: string;
   pusat_tanggal_awal_terima?: string;

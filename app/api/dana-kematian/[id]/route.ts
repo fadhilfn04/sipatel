@@ -86,9 +86,9 @@ export async function PUT(
     const { data: existingClaim } = await (await getClient(request))
       .from('dana_kematian')
       .select(`
-        id, nama_anggota, cabang_asal_melapor, status_proses, besaran_dana_kematian, keterangan,
+        id, anggota_id, nama_anggota, cabang_asal_melapor, status_proses, besaran_dana_kematian, keterangan,
         tanggal_meninggal, status_ahli_waris, data_perubahan,
-        kode_cabang, claim_status, cabang_pemilik_kode, diklaim_oleh,
+        claim_status, cabang_pemilik_kode, diklaim_oleh,
         tanggal_lapor_keluarga, cabang_tanggal_awal_terima_berkas, cabang_tanggal_kirim_ke_pusat,
         pusat_tanggal_awal_terima, pusat_tanggal_validasi, pusat_tanggal_selesai,
         cabang_tanggal_lapor_ke_pusat, cabang_tanggal_serah_ke_ahli_waris, waktu_2,
@@ -207,6 +207,33 @@ export async function PUT(
       const transition = isValidStatusTransition(existingClaim.status_proses, requestedStatus);
       if (!transition.valid) {
         return NextResponse.json({ error: transition.message }, { status: 400 });
+      }
+
+      // NEW-6 (Fase 1 — keputusan bisnis): pengajuan TIDAK BOLEH mencapai
+      // status `selesai` bila anggota terkait belum memiliki entry Data
+      // Meninggal Dunia (tabel anggota_kematian). Pencatatan kematian
+      // tetap proses tersendiri (tidak otomatis dibuat dari pengajuan) —
+      // gate ini memastikan fakta kematian selalu tercatat sebelum klaim
+      // dianggap selesai & disetujui.
+      if (requestedStatus === 'selesai' && existingClaim.anggota_id) {
+        const client = await getClient(request);
+        const { data: kematianEntry } = await client
+          .from('anggota_kematian')
+          .select('id')
+          .eq('anggota_id', existingClaim.anggota_id)
+          .is('deleted_at', null)
+          .maybeSingle();
+
+        if (!kematianEntry) {
+          return NextResponse.json(
+            {
+              error:
+                'Anggota belum memiliki data Data Meninggal Dunia. Catat terlebih dahulu melalui menu Keanggotaan → Data Meninggal Dunia sebelum menyelesaikan pengajuan.',
+              code: 'ENTRY_KEMATIAN_REQUIRED',
+            },
+            { status: 409 },
+          );
+        }
       }
     }
 
@@ -461,7 +488,7 @@ export async function DELETE(
     // Check if claim exists
     const { data: existingClaim } = await (await getClient(request))
       .from('dana_kematian')
-      .select('id, status_proses, nama_anggota, kode_cabang, cabang_asal_melapor, claim_status, cabang_pemilik_kode')
+      .select('id, status_proses, nama_anggota, cabang_asal_melapor, claim_status, cabang_pemilik_kode')
       .eq('id', id)
       .is('deleted_at', null)
       .single();

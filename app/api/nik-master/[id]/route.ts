@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
 
@@ -15,8 +16,17 @@ export async function GET(
       PERMISSIONS.MANAGE_KEANGGOTAAN,
     ]);
     if (guard.error) return guard.error;
+
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const { id } = await context.params;
-    const { data: nikMaster, error } = await supabase
+    const { data: nikMaster, error } = await supabaseAdmin
       .from('nik_master')
       .select('*')
       .eq('id', id)
@@ -50,6 +60,8 @@ export async function PUT(
       'Anda tidak memiliki akses untuk mengubah data NIK',
     );
     if (guard.error) return guard.error;
+    // S1: tulis memakai service-role client + header aktor (audit trail).
+    const supabase = await getActorClient({ request });
     const { id } = await context.params;
     const body = await request.json();
 
@@ -111,6 +123,8 @@ export async function DELETE(
       'Anda tidak memiliki akses untuk menghapus data NIK',
     );
     if (guard.error) return guard.error;
+    // S1: tulis memakai service-role client + header aktor (audit trail).
+    const supabase = await getActorClient({ request });
     const { id } = await context.params;
 
     // Check if NIK master exists

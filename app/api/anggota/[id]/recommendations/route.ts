@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { requirePermission, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
 
@@ -24,8 +24,16 @@ export async function GET(
   try {
     const { id } = await params;
 
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     // Fetch the target member
-    const { data: targetMember, error: memberError } = await supabase
+    const { data: targetMember, error: memberError } = await supabaseAdmin
       .from('anggota')
       .select('*')
       .eq('id', id)
@@ -40,7 +48,7 @@ export async function GET(
     }
 
     // Fetch potential related members (same cabang, similar address, etc.)
-    const { data: potentialMatches } = await supabase
+    const { data: potentialMatches } = await supabaseAdmin
       .from('anggota')
       .select('*')
       .neq('id', id) // Exclude the member themselves

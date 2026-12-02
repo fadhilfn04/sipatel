@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { prisma } from '@/lib/prisma';
 import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
+import { requirePermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
+import { PERMISSIONS as APP_PERMISSIONS } from '@/lib/rbac';
 
 // Define permissions
 const PERMISSIONS = {
@@ -146,7 +148,13 @@ const DEFAULT_ROLE_PERMISSIONS = {
 
 export async function POST(request: NextRequest) {
   try {
-    // Security check - only allow authenticated users
+    // SECURITY (Fase 1 — S2): hanya administrator/penge Manage Permissions
+    // yang boleh menjalankan RBAC setup (sebelumnya cukup "sudah login" —
+    // user biasa dapat memicu assignment permission ke seluruh role).
+    const user = await requirePermission(APP_PERMISSIONS.MANAGE_PERMISSIONS);
+    if (!user) {
+      return notAuthenticatedResponse();
+    }
     const session = await getServerSession(authOptions);
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -243,6 +251,17 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('Error setting up RBAC:', error);
+
+    // SECURITY (Fase 1 — S2): permission gate melempar kode error standar.
+    if (error.message === 'UNAUTHORIZED') {
+      return notAuthenticatedResponse();
+    }
+    if (error.message === 'FORBIDDEN') {
+      return unauthorizedResponse(
+        'Hanya administrator dengan hak kelola permission yang dapat menjalankan RBAC setup.',
+      );
+    }
+
     return NextResponse.json(
       {
         error: 'Failed to setup RBAC',

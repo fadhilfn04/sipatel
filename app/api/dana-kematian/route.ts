@@ -138,7 +138,12 @@ export async function POST(request: NextRequest) {
       );
     }
     const actorCabang = await getActorCabang(actor.userId);
-    const kodeCabangPengaju = body.kode_cabang || actorCabang.kode_cabang || null;
+    // HOTFIX (Fase 1 — NEW-1): kolom `dana_kematian.kode_cabang` tidak pernah
+    // ada di database produksi (migration 019 tidak diterapkan; probe PostgREST
+    // 42703). Kode cabang pengaju kini di-resolve SERVER-SIDE saja dari record
+    // anggota aktor (mencegah spoofing kepemilikan via request body) dan
+    // disimpan pada `cabang_pemilik_kode` (migration 027 — kolom & FK valid).
+    const kodeCabangPengaju = actorCabang.kode_cabang || null;
     const cabangPengaju = body.cabang_asal_melapor || actorCabang.nama_cabang || '';
 
     // Drafts (on going process) only require the identity fields; full
@@ -254,11 +259,15 @@ export async function POST(request: NextRequest) {
     // Create dana kematian
     const sessionForActor = await getServerSession(authOptions);
     const nowIso = new Date().toISOString();
+    // HOTFIX (Fase 1 — NEW-1): buang field legacy `kode_cabang` dari payload
+    // (kolom tidak ada di DB → INSERT gagal 42703). Kode cabang pengaju tetap
+    // tersimpan di `cabang_pemilik_kode`.
+    const insertBody: Record<string, unknown> = { ...(body as unknown as Record<string, unknown>) };
+    delete insertBody.kode_cabang;
     const { data: newDanaKematian, error } = await (await getClient(request))
       .from('dana_kematian')
       .insert([{
-        ...body,
-        kode_cabang: kodeCabangPengaju,
+        ...insertBody,
         cabang_asal_melapor: cabangPengaju || body.cabang_asal_melapor,
         penyebab_meninggal: body.penyebab_meninggal || null,
         tanggal_lapor_keluarga: body.tanggal_lapor_keluarga || null,

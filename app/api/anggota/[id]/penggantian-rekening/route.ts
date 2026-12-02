@@ -16,7 +16,7 @@ import {
   hasActiveDakemTransactions,
   isAdminActor,
 } from '@/lib/server/anggota-service';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { getActorClient } from '@/lib/supabase-actor';
 
 /**
@@ -34,9 +34,18 @@ export async function GET(
 ) {
   try {
     await requirePermission(PERMISSIONS.MANAGE_KEANGGOTAAN);
+
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const { id } = await context.params;
 
-    const { data: member, error } = await supabase
+    const { data: member, error } = await supabaseAdmin
       .from('anggota')
       .select(
         'id, nik, nama_anggota, nama_cabang, nama_bank, norek_bank, nama_pemilik_rekening',
@@ -52,7 +61,7 @@ export async function GET(
       );
     }
 
-    const { data: riwayat, error: riwayatError } = await supabase
+    const { data: riwayat, error: riwayatError } = await supabaseAdmin
       .from('anggota_rekening')
       .select('*')
       .eq('anggota_id', id)

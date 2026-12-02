@@ -14,7 +14,6 @@ import {
   isNikExists,
   recordMutasiIfCabangChanged,
 } from '@/lib/server/anggota-service';
-import { supabase } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
 import { writeAudit } from '@/lib/server/audit-service';
 

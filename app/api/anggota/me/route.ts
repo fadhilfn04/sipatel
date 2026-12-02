@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { getCurrentUser, notAuthenticatedResponse } from '@/lib/rbac-server';
 
 // GET /api/anggota/me - Get the anggota record linked to the currently logged-in user
@@ -10,7 +10,15 @@ export async function GET() {
     return notAuthenticatedResponse();
   }
 
-  const { data, error } = await supabase
+  // S1: baca data bisnis memakai service-role client (authorization di atas).
+  if (!supabaseAdmin) {
+    return NextResponse.json(
+      { error: 'Supabase admin client tidak dikonfigurasi' },
+      { status: 503 },
+    );
+  }
+
+  const { data, error } = await supabaseAdmin
     .from('anggota')
     .select('*')
     .eq('user_id', user.id)

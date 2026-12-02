@@ -82,13 +82,13 @@ INSERT INTO master_bank (kode_bank, nama_bank, is_active) VALUES
   -- Islamic Banks
   ('MUAMALAT', 'Bank Muamalat Indonesia', true),
   ('BSI', 'Bank Syariah Indonesia', true),
-  ('BTPN_SYARIAH', 'BTPN Syariah', true),
-  ('BANK_SYARIAH_BUKOPIN', 'Bank Syariah Bukopin', true),
+  ('BTPN_SY', 'BTPN Syariah', true),
+  ('BS_BUKOPIN', 'Bank Syariah Bukopin', true),
 
   -- Foreign Banks Operating in Indonesia
   ('CITIBANK', 'Citibank NA', true),
   ('HSBC', 'HSBC Indonesia', true),
-  ('STANDARD_CHARTERED', 'Standard Chartered Bank', true),
+  ('STD_CHART', 'Standard Chartered Bank', true),
   ('DEUTSCHE', 'Deutsche Bank AG', true),
   ('MIZUHO', 'Bank Mizuho Indonesia', true),
 

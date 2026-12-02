@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
 import { getClientIP } from '@/lib/api';
 import { logBatchOperation } from '@/lib/server/audit-service';

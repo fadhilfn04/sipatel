@@ -217,20 +217,11 @@ export const STATE_TRANSITIONS: StateTransition[] = [
     condition: (claim) => claim.cabang_tanggal_lapor_ke_pusat !== null
   },
 
-  // Legacy: direct delivery completion (old rows may still use this path)
-  {
-    from: 'penyaluran',
-    to: 'selesai',
-    allowed_roles: ['cabang', 'admin'],
-    description: 'Funds delivered to heir and all reports submitted (legacy direct path)',
-    condition: (claim) => {
-      return claim.is_delivered === true &&
-             claim.cabang_tanggal_serah_ke_ahli_waris !== null &&
-             claim.file_bukti_penyerahan !== null &&
-             claim.is_reported === true &&
-             claim.cabang_tanggal_lapor_ke_pusat !== null;
-    }
-  },
+  // NEW-6 (Fase 1 — keputusan bisnis): jalur pintasan LEGACY
+  // `penyaluran → selesai` DIHAPUS. Penyelesaian pengajuan WAJIB melewati
+  // `terima_ahli_waris` → `laporan` → `selesai` (alur dokumen 03/03a UAT),
+  // sehingga approval Pusat (verified → penyaluran) dan pelaporan lengkap
+  // selalu terjadi sebelum klaim dianggap selesai.
 
   // Reject from delivery stage
   {

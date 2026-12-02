@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { UpdateAnggotaInput } from '@/lib/supabase';
 import { requirePermission, requireAnyPermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
@@ -24,8 +24,16 @@ export async function GET(
       PERMISSIONS.ACCESS_DANA_SOCIAL,
     ]);
 
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const { id } = await context.params;
-    const { data: anggota, error } = await supabase
+    const { data: anggota, error } = await supabaseAdmin
       .from('anggota')
       .select('*')
       .eq('id', id)

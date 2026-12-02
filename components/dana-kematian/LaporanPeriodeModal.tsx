@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 import {
   FileText, Download, Upload, CheckCircle2, Loader2,
   Calendar, Building, Users, Banknote, Plus, ExternalLink,
@@ -317,7 +318,7 @@ export function LaporanPeriodeModal({ open, onClose }: LaporanPeriodeModalProps)
                               <TableCell className="text-xs whitespace-nowrap">{formatDate(claim.cabang_tanggal_serah_ke_ahli_waris)}</TableCell>
                               <TableCell>
                                 {claim.file_bukti_penyerahan ? (
-                                  <a href={claim.file_bukti_penyerahan} target="_blank" rel="noopener noreferrer">
+                                  <a href={signedFileUrl(claim.file_bukti_penyerahan)} target="_blank" rel="noopener noreferrer">
                                     <ExternalLink className="h-3.5 w-3.5 text-primary" />
                                   </a>
                                 ) : (
@@ -479,7 +480,7 @@ export function LaporanPeriodeModal({ open, onClose }: LaporanPeriodeModalProps)
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {laporan.file_laporan && (
-                            <a href={laporan.file_laporan} target="_blank" rel="noopener noreferrer">
+                            <a href={signedFileUrl(laporan.file_laporan)} target="_blank" rel="noopener noreferrer">
                               <Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs">
                                 <Download className="h-3.5 w-3.5" />Unduh
                               </Button>

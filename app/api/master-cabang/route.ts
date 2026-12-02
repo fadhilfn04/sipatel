@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { requirePermission, requireAnyPermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
 import { CreateMasterCabangInput } from '@/lib/supabase';
@@ -23,7 +23,15 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '100');
     const offset = (page - 1) * limit;
 
-    let query = supabase
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
+    let query = supabaseAdmin
       .from('master_cabang')
       .select('*', { count: 'exact' });
 

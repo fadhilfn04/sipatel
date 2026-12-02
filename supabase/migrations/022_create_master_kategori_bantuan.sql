@@ -65,7 +65,7 @@ INSERT INTO master_kategori_bantuan (kode_kategori, nama_kategori, deskripsi) VA
   ('BANSOS', 'Bantuan Sosial', 'Bantuan sosial rutin untuk anggota'),
   ('BANTUAN_MEDIS', 'Bantuan Medis', 'Bantuan untuk keperluan medis/kesehatan'),
   ('BANTUAN_PENDIDIKAN', 'Bantuan Pendidikan', 'Bantuan untuk keperluan pendidikan'),
-  ('BANTUAN_PERBAIKAN_RUMAH', 'Bantuan Perbaikan Rumah', 'Bantuan untuk perbaikan/tempat tinggal'),
+  ('BANTUAN_RUMAH', 'Bantuan Perbaikan Rumah', 'Bantuan untuk perbaikan/tempat tinggal'),
 
   -- Additional common categories
   ('BANTUAN_DARURAT', 'Bantuan Darurat', 'Bantuan untuk keadaan darurat'),

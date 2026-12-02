@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { requirePermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
 
@@ -15,11 +15,19 @@ export async function GET(
   try {
     await requirePermission(PERMISSIONS.HISTORY_ANGGOTA_VIEW);
 
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const { id } = await params;
     const { searchParams } = new URL(request.url);
     const limit = Math.min(parseInt(searchParams.get('limit') || '50'), 200);
 
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('anggota_mutasi')
       .select('*')
       .eq('anggota_id', id)

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
 
@@ -15,10 +15,19 @@ export async function GET(
       PERMISSIONS.MANAGE_KEANGGOTAAN,
     ], 'Anda tidak memiliki akses ke data pewarisan NIK');
     if (guard.error) return guard.error;
+
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const { id } = await context.params;
 
     // First, get the anggota's NIK
-    const { data: anggota, error: anggotaError } = await supabase
+    const { data: anggota, error: anggotaError } = await supabaseAdmin
       .from('anggota')
       .select('nik')
       .eq('id', id)
@@ -33,7 +42,7 @@ export async function GET(
     }
 
     // Find the nik_master with this NIK
-    const { data: nikMaster, error: nikMasterError } = await supabase
+    const { data: nikMaster, error: nikMasterError } = await supabaseAdmin
       .from('nik_master')
       .select('id')
       .eq('nik', anggota.nik)
@@ -48,7 +57,7 @@ export async function GET(
     }
 
     // Get all nik_kepemilikan for this nik_master
-    const { data: kepemilikan, error: kepemilikanError } = await supabase
+    const { data: kepemilikan, error: kepemilikanError } = await supabaseAdmin
       .from('nik_kepemilikan')
       .select(`
         *,

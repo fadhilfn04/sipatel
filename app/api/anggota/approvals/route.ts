@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { requirePermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
 import { isAdminActor } from '@/lib/server/anggota-service';
@@ -19,7 +20,15 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(parseInt(searchParams.get('limit') || '50'), 200);
     const offset = parseInt(searchParams.get('offset') || '0');
 
-    let query = supabase
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
+    let query = supabaseAdmin
       .from('anggota_perubahan')
       .select('*, anggota:anggota_id(id, nik, nama_anggota, nama_cabang)', { count: 'exact' })
       .order('diajukan_pada', { ascending: false })
@@ -55,6 +64,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await requirePermission(PERMISSIONS.MANAGE_KEANGGOTAAN);
+    // S1: tulis memakai service-role client + header aktor (audit trail).
+    const supabase = await getActorClient({ request });
     const body = await request.json();
 
     const anggotaId = body?.anggota_id;

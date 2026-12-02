@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcrypt';
 import prisma from '@/lib/prisma';
-import { supabase } from '@/lib/supabase';
+import { getActorClient } from '@/lib/supabase-actor';
 import { verifyRecaptchaToken } from '@/lib/recaptcha';
 import {
   getSignupSchema,
@@ -45,6 +45,12 @@ export async function POST(req: NextRequest) {
     }
 
     const { email, password, name, nik, nama_cabang }: SignupSchemaType = result.data;
+
+    // S1: operasi data memakai service-role client. Route ini publik (tanpa
+    // session) sehingga client tidak membawa header aktor — registrasi memang
+    // anonim; input sudah tervalidasi reCAPTCHA + schema sebelum menyentuh DB,
+    // dan INSERT hanya membuat baris anggota milik user yang baru dibuat.
+    const supabase = await getActorClient({ request: req });
 
     // Check if a user with the given email already exists.
     const existingUser = await prisma.user.findUnique({

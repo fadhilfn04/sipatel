@@ -12,6 +12,7 @@ CREATE TYPE kategori_anggota_enum AS ENUM (
     'biasa',
     'luar_biasa',
     'kehormatan',
+    'bukan_anggota'
 );
 
 CREATE TYPE status_anggota_enum AS ENUM (
@@ -46,12 +47,12 @@ CREATE TYPE status_perkawinan_enum AS ENUM (
 
 CREATE TYPE posisi_kepengurusan_enum AS ENUM (
     'anggota',
-    'pengurus',
+    'pengurus'
 );
 
 CREATE TYPE sk_pensiun_enum AS ENUM (
     'ada',
-    'tidak_ada',
+    'tidak_ada'
 );
 
 CREATE TYPE agama_enum AS ENUM (

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 import { supabaseAdmin } from '@/lib/supabase-storage';
 import { requirePermission, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
@@ -30,7 +29,14 @@ export async function GET(
     const limit = parseInt(searchParams.get('limit') || '50');
     const offset = parseInt(searchParams.get('offset') || '0');
 
-    const client = supabaseAdmin ?? supabase;
+    // S1: baca memakai service-role client — fallback anon dihapus.
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+    const client = supabaseAdmin;
 
     // 1) Baca dari audit_log (terpusat).
     const { data: history, error } = await client

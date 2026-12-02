@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
 import { DanaSosialFilter } from '@/lib/supabase';
@@ -13,6 +13,15 @@ export async function GET(request: NextRequest) {
       PERMISSIONS.MANAGE_DANA_SOCIAL,
     ], 'Anda tidak memiliki akses ke modul Dana Sosial');
     if (guard.error) return guard.error;
+
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const searchParams = request.nextUrl.searchParams;
 
     const search = searchParams.get('search') || '';
@@ -25,7 +34,7 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '10');
     const offset = (page - 1) * limit;
 
-    let query = supabase
+    let query = supabaseAdmin
       .from('dana_sosial')
       .select('*', { count: 'exact' })
       .is('deleted_at', null)

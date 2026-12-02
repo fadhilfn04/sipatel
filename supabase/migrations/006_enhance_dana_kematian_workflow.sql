@@ -33,6 +33,10 @@ ADD COLUMN IF NOT EXISTS dokumen_kurang TEXT[];
 
 -- Update status enum to include more workflow states
 -- First, create new enum type
+-- (DROP view dependen dulu agar ALTER TYPE aman saat rerun — view dibuat ulang di bawah)
+DROP VIEW IF EXISTS v_dana_kematian_summary CASCADE;
+DROP VIEW IF EXISTS v_dana_kematian_processing_time CASCADE;
+DROP VIEW IF EXISTS v_dana_kematian_kelengkapan_dokumen CASCADE;
 CREATE TYPE status_proses_dakem_enum_new AS ENUM (
     'dilaporkan',
     'pending_dokumen',
@@ -62,7 +66,7 @@ ALTER TABLE dana_kematian
     ALTER COLUMN status_proses TYPE status_proses_dakem_enum_new
     USING status_proses::text::status_proses_dakem_enum_new,
     ALTER COLUMN status_proses SET DEFAULT 'dilaporkan',
-    ALTER COLUMN status_proses NOT NULL;
+    ALTER COLUMN status_proses SET NOT NULL;
 
 -- Drop old type and rename new one
 DROP TYPE IF EXISTS status_proses_dakem_enum;
@@ -408,8 +412,8 @@ SELECT
     dk.cabang_tanggal_serah_ke_ahli_waris,
     dk.cabang_tanggal_lapor_ke_pusat,
     EXTRACT(EPOCH FROM (COALESCE(dk.cabang_tanggal_lapor_ke_pusat, NOW()) - dk.tanggal_lapor_keluarga))/86400 as total_hari,
-    EXTRACT(EPOCH FROM (dk.pusat_tanggal_validasi - dk.cabang_tanggal_kirim_ke_pusat))/86400 as hari_pusat_verifikasi,
-    EXTRACT(EPOCH FROM (dk.cabang_tanggal_serah_ke_ahli_waris - dk.pusat_tanggal_selesai))/86400 as hari_penyaluran
+    (dk.pusat_tanggal_validasi - dk.cabang_tanggal_kirim_ke_pusat) as hari_pusat_verifikasi,
+    (dk.cabang_tanggal_serah_ke_ahli_waris - dk.pusat_tanggal_selesai) as hari_penyaluran
 FROM dana_kematian dk
 WHERE dk.deleted_at IS NULL
     AND dk.status_proses = 'selesai';

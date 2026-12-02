@@ -11,7 +11,6 @@ import {
   unauthorizedResponse,
 } from '@/lib/rbac-server';
 import { isAdminActor } from '@/lib/server/anggota-service';
-import { supabase } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
 
 /**

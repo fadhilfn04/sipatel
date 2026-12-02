@@ -47,7 +47,7 @@ export async function POST(
     // Ambil kondisi pengajuan saat ini (untuk validasi aturan + audit).
     const { data: claim, error: fetchError } = await (await getClient(request))
       .from('dana_kematian')
-      .select('id, status_proses, claim_status, cabang_pemilik_kode, diklaim_oleh, kode_cabang, nama_anggota, data_perubahan')
+      .select('id, status_proses, claim_status, cabang_pemilik_kode, diklaim_oleh, nama_anggota, data_perubahan')
       .eq('id', id)
       .is('deleted_at', null)
       .maybeSingle();
@@ -175,7 +175,7 @@ export async function DELETE(
 
     const { data: claim, error: fetchError } = await (await getClient(request))
       .from('dana_kematian')
-      .select('id, status_proses, claim_status, cabang_pemilik_kode, diklaim_oleh, kode_cabang')
+      .select('id, status_proses, claim_status, cabang_pemilik_kode, diklaim_oleh')
       .eq('id', id)
       .is('deleted_at', null)
       .maybeSingle();

@@ -115,6 +115,13 @@ const authOptions: NextAuthOptions = {
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
       allowDangerousEmailAccountLinking: true,
       async profile(profile) {
+        // ============================================================
+        // A2 (Fase 1 — keputusan user, Opsi A): auto-create akun via
+        // Google DINONAKTIFKAN. Sign-in Google hanya untuk user yang
+        // SUDAH terdaftar (dibuat admin). Sebelumnya: akun Google baru
+        // otomatis dibuat ACTIVE dengan role default (yang memiliki
+        // view/manage_keanggotaan → akses data 34 ribu anggota).
+        // ============================================================
         const existingUser = await prisma.user.findUnique({
           where: { email: profile.email },
           include: {
@@ -149,38 +156,20 @@ const authOptions: NextAuthOptions = {
           };
         }
 
-        const defaultRole = await prisma.userRole.findFirst({
-          where: { isDefault: true },
+        // Akun tidak terdaftar → tolak (tidak membuat akun baru).
+        // Audit: percobaan sign-in Google dengan email tak terdaftar.
+        void writeAudit({
+          module: 'user_management',
+          tableName: 'User',
+          action: 'LOGIN_FAILED',
+          newValues: { email: profile.email, provider: 'google' },
+          reason: 'Akun Google tidak terdaftar (auto-create dinonaktifkan)',
+          source: 'api',
         });
 
-        if (!defaultRole) {
-          throw new Error(
-            'Default role not found. Unable to create a new user.',
-          );
-        }
-
-        // Create a new user and account
-        const newUser = await prisma.user.create({
-          data: {
-            email: profile.email,
-            name: profile.name,
-            password: '', // No password for OAuth users
-            avatar: profile.picture || null,
-            emailVerifiedAt: new Date(),
-            roleId: defaultRole.id,
-            status: 'ACTIVE',
-          },
-        });
-
-        return {
-          id: newUser.id,
-          email: newUser.email,
-          name: newUser.name || 'Anonymous',
-          status: newUser.status,
-          avatar: newUser.avatar,
-          roleId: newUser.roleId,
-          roleName: defaultRole.name,
-        };
+        throw new Error(
+          'Akun belum terdaftar. Pendaftaran mandiri melalui Google dinonaktifkan — silakan hubungi administrator SIPATEL.',
+        );
       },
     }),
   ],

@@ -50,6 +50,7 @@ import { Input } from '@/components/ui/input';
 import { Badge, BadgeDot } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DanaKematian } from '@/lib/supabase';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 import { DanaKematianTimeline, DanaKematianTimelineProgress } from './DanaKematianTimeline';
 import { DocumentValidationSystem } from './DocumentValidationSystem';
 import { ReportGenerationSystem } from './ReportGenerationSystem';
@@ -628,7 +629,7 @@ export function DanaKematianDetailModal({ open, onClose, claim, onRefresh }: Dan
                         {activeClaim.file_bukti_penyerahan && (
                           <div className="pt-2 border-t flex items-center justify-between gap-2">
                             <a
-                              href={activeClaim.file_bukti_penyerahan}
+                              href={signedFileUrl(activeClaim.file_bukti_penyerahan)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-xs text-primary hover:underline flex items-center gap-1"
@@ -649,7 +650,7 @@ export function DanaKematianDetailModal({ open, onClose, claim, onRefresh }: Dan
                         {claimMeta.file_laporan_cabang && (
                           <div className="pt-2 border-t flex items-center justify-between gap-2">
                             <a
-                              href={claimMeta.file_laporan_cabang}
+                              href={signedFileUrl(claimMeta.file_laporan_cabang)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-xs text-primary hover:underline flex items-center gap-1"

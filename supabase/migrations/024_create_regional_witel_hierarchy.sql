@@ -129,13 +129,13 @@ INSERT INTO master_regional (kode_regional, nama_regional) VALUES
   ('REG_JABAR', 'Regional Jawa Barat'),
   ('REG_JATENG', 'Regional Jawa Tengah'),
   ('REG_JATIM', 'Regional Jawa Timur'),
-  ('REG_JAKARTA', 'Regional DKI Jakarta'),
+  ('REG_JKT', 'Regional DKI Jakarta'),
   ('REG_BALI', 'Regional Bali'),
   ('REG_SUMUT', 'Regional Sumatera Utara'),
   ('REG_SUMBAR', 'Regional Sumatera Barat'),
   ('REG_SUMSEL', 'Regional Sumatera Selatan'),
   ('REG_KALBAR', 'Regional Kalimantan Barat'),
-  ('REG_KALTENG', 'Regional Kalimantan Tengah'),
+  ('REG_KLTG', 'Regional Kalimantan Tengah'),
   ('REG_KALTIM', 'Regional Kalimantan Timur'),
   ('REG_SULSEL', 'Regional Sulawesi Selatan'),
   ('REG_SULUT', 'Regional Sulawesi Utara'),
@@ -148,32 +148,32 @@ ON CONFLICT (kode_regional) DO NOTHING;
 
 INSERT INTO master_witel (kode_witel, nama_witel, regional_id) VALUES
   -- Jabar Witels
-  ('WITEL_BANDUNG', 'Witel Bandung', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JABAR')),
-  ('WITEL_BOGOR', 'Witel Bogor', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JABAR')),
-  ('WITEL_BEKASI', 'Witel Bekasi', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JABAR')),
+  ('WTL_BDG', 'Witel Bandung', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JABAR')),
+  ('WTL_BGR', 'Witel Bogor', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JABAR')),
+  ('WTL_BKS', 'Witel Bekasi', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JABAR')),
 
   -- Jakarta Witels
-  ('WITEL_JAKSEL', 'Witel Jakarta Selatan', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JAKARTA')),
-  ('WITEL_JAKUT', 'Witel Jakarta Timur', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JAKARTA')),
-  ('WITEL_JAKBAR', 'Witel Jakarta Barat', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JAKARTA')),
-  ('WITEL_JAKPUS', 'Witel Jakarta Pusat', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JAKARTA')),
+  ('WTL_JKS', 'Witel Jakarta Selatan', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JKT')),
+  ('WTL_JKU', 'Witel Jakarta Timur', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JKT')),
+  ('WTL_JKB', 'Witel Jakarta Barat', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JKT')),
+  ('WTL_JKP', 'Witel Jakarta Pusat', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JKT')),
 
   -- Jateng Witels
-  ('WITEL_SEMARANG', 'Witel Semarang', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATENG')),
-  ('WITEL_SOLO', 'Witel Solo', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATENG')),
-  ('WITEL_TEGAL', 'Witel Tegal', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATENG')),
+  ('WTL_SMG', 'Witel Semarang', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATENG')),
+  ('WTL_SLO', 'Witel Solo', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATENG')),
+  ('WTL_TGL', 'Witel Tegal', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATENG')),
 
   -- Jatim Witels
-  ('WITEL_SURABAYA', 'Witel Surabaya', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATIM')),
-  ('WITEL_MALANG', 'Witel Malang', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATIM')),
-  ('WITEL_KEDIRI', 'Witel Kediri', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATIM')),
+  ('WTL_SBY', 'Witel Surabaya', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATIM')),
+  ('WTL_MLG', 'Witel Malang', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATIM')),
+  ('WTL_KDR', 'Witel Kediri', (SELECT id FROM master_regional WHERE kode_regional = 'REG_JATIM')),
 
   -- Bali
-  ('WITEL_DENPASAR', 'Witel Denpasar', (SELECT id FROM master_regional WHERE kode_regional = 'REG_BALI')),
+  ('WTL_DPS', 'Witel Denpasar', (SELECT id FROM master_regional WHERE kode_regional = 'REG_BALI')),
 
   -- Sumut
-  ('WITEL_MEDAN', 'Witel Medan', (SELECT id FROM master_regional WHERE kode_regional = 'REG_SUMUT')),
-  ('WITEL_PEKANBARU', 'Witel Pekanbaru', (SELECT id FROM master_regional WHERE kode_regional = 'REG_SUMUT'))
+  ('WTL_MDN', 'Witel Medan', (SELECT id FROM master_regional WHERE kode_regional = 'REG_SUMUT')),
+  ('WTL_PKU', 'Witel Pekanbaru', (SELECT id FROM master_regional WHERE kode_regional = 'REG_SUMUT'))
 ON CONFLICT (kode_witel) DO NOTHING;
 
 -- =========================================================

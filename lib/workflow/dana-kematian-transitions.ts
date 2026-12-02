@@ -44,7 +44,10 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   revisi_pusat: ['proses_pusat', 'batal', 'ditolak'],
   proses_pusat: ['verified', 'pending_dokumen', 'batal', 'ditolak'],
   verified: ['penyaluran', 'ditolak'],
-  penyaluran: ['terima_ahli_waris', 'selesai', 'ditolak'],
+  // NEW-6 (Fase 1 — keputusan bisnis): pintasan `penyaluran → selesai`
+  // DIHAPUS — penyelesaian WAJIB melewati terima_ahli_waris → laporan →
+  // selesai agar approval Pusat & pelaporan lengkap selalu terjadi.
+  penyaluran: ['terima_ahli_waris', 'ditolak'],
   terima_ahli_waris: ['laporan'],
   laporan: ['selesai'],
   selesai: [], // Terminal state — no further transitions

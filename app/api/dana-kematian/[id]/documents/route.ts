@@ -49,7 +49,7 @@ export async function DELETE(
 
     const { data: claim, error: fetchError } = await (await getClient(request))
       .from('dana_kematian')
-      .select('id, nama_anggota, status_proses, kode_cabang, claim_status, cabang_pemilik_kode, data_perubahan')
+      .select('id, nama_anggota, status_proses, claim_status, cabang_pemilik_kode, data_perubahan')
       .eq('id', id)
       .is('deleted_at', null)
       .maybeSingle();
@@ -113,7 +113,7 @@ export async function DELETE(
           actor_id: actor.userId,
           actor_role: actor.canVerifyPP ? 'pusat' : 'cabang',
           actor_nama: actorNama,
-          actor_cabang: claim.kode_cabang || null,
+          actor_cabang: claim.cabang_pemilik_kode || null,
           catatan: `Dokumen ${fileKey} dihapus`,
           changed_fields: [fileKey],
         },
@@ -144,7 +144,7 @@ export async function DELETE(
         actor_id: actor.userId,
         actor_role: actor.canVerifyPP ? 'pusat' : 'cabang',
         actor_nama: actorNama,
-        actor_cabang: claim.kode_cabang || null,
+        actor_cabang: claim.cabang_pemilik_kode || null,
         catatan: `Dokumen ${fileKey} dihapus dari pengajuan`,
         data_perubahan: {
           aksi: 'hapus_dokumen',

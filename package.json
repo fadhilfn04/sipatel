@@ -6,10 +6,21 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "build:staging": "cp .env.staging .env.local && next build",
+    "build:staging": "node scripts/staging/run-with-staging-env.mjs -- npx next build",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "tsx --test lib/utils/*.test.ts lib/server/*.test.ts lib/config/*.test.ts lib/workflow/*.test.ts lib/*.test.ts"
+    "test": "tsx --test lib/utils/*.test.ts lib/server/*.test.ts lib/config/*.test.ts lib/workflow/*.test.ts lib/*.test.ts",
+    "staging:verify": "node scripts/staging/run-with-staging-env.mjs",
+    "staging:db:empty-check": "node scripts/staging/run-with-staging-env.mjs -- npx tsx scripts/staging/check-empty-db.ts",
+    "staging:prisma:push": "node scripts/staging/run-with-staging-env.mjs --require-empty-db -- npx prisma db push --skip-generate",
+    "staging:dev": "node scripts/staging/run-with-staging-env.mjs -- npx next dev",
+    "staging:seed:accounts": "node scripts/staging/run-with-staging-env.mjs -- npx tsx scripts/seed-accounts-staging.ts",
+    "staging:seed:data": "node scripts/staging/run-with-staging-env.mjs -- npx tsx scripts/seed-data-staging.ts",
+    "staging:security": "node scripts/staging/run-with-staging-env.mjs -- npx tsx scripts/verify-security-postfix.ts",
+    "staging:sql": "node scripts/staging/run-with-staging-env.mjs -- npx tsx scripts/staging/run-sql-file.ts",
+    "staging:sqlfile": "node scripts/staging/run-with-staging-env.mjs -- npx prisma db execute --schema prisma/schema.prisma --file",
+    "staging:reset": "node scripts/staging/run-with-staging-env.mjs -- npx tsx scripts/staging/reset-staging-db.ts",
+    "staging:review": "node scripts/staging/run-with-staging-env.mjs -- npx tsx scripts/verify-final-review.ts"
   },
   "prisma": {
     "seed": "node prisma/seed.js",

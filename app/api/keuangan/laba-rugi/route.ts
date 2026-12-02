@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
 
@@ -12,6 +12,15 @@ export async function GET(request: NextRequest) {
       PERMISSIONS.VIEW_IURAN,
     ]);
     if (guard.error) return guard.error;
+
+    // S1: baca data bisnis memakai service-role client (authorization di atas).
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const searchParams = request.nextUrl.searchParams;
     const dateFrom = searchParams.get('date_from') || new Date().toISOString().split('T')[0];
     const dateTo = searchParams.get('date_to') || new Date().toISOString().split('T')[0];
@@ -21,7 +30,7 @@ export async function GET(request: NextRequest) {
     const offset = (page - 1) * limit;
 
     // Fetch laporan periode data filtered by date range and type
-    let query = supabase
+    let query = supabaseAdmin
       .from('laporan_periode')
       .select('*', { count: 'exact' })
       .is('deleted_at', null)

@@ -98,9 +98,10 @@ ON CONFLICT (slug) DO NOTHING;
 -- ============================================
 
 -- Ketua I permissions (full PP access)
-INSERT INTO "UserRolePermission" ("roleId", "permissionId", "assignedAt")
+INSERT INTO "UserRolePermission" (id, "roleId", "permissionId", "assignedAt")
 SELECT
-  (SELECT id FROM "UserRole" WHERE slug = 'ketua_i'),
+  gen_random_uuid(),
+  COALESCE((SELECT id FROM "UserRole" WHERE slug = 'ketua-1'), (SELECT id FROM "UserRole" WHERE slug = 'ketua_i')),
   id,
   NOW()
 FROM "UserPermission"
@@ -117,9 +118,10 @@ WHERE slug IN (
 ON CONFLICT DO NOTHING;
 
 -- Ketua II permissions (limited PP access)
-INSERT INTO "UserRolePermission" ("roleId", "permissionId", "assignedAt")
+INSERT INTO "UserRolePermission" (id, "roleId", "permissionId", "assignedAt")
 SELECT
-  (SELECT id FROM "UserRole" WHERE slug = 'ketua_ii'),
+  gen_random_uuid(),
+  COALESCE((SELECT id FROM "UserRole" WHERE slug = 'ketua-2'), (SELECT id FROM "UserRole" WHERE slug = 'ketua_ii')),
   id,
   NOW()
 FROM "UserPermission"
@@ -134,8 +136,9 @@ WHERE slug IN (
 ON CONFLICT DO NOTHING;
 
 -- PC Staff permissions
-INSERT INTO "UserRolePermission" ("roleId", "permissionId", "assignedAt")
+INSERT INTO "UserRolePermission" (id, "roleId", "permissionId", "assignedAt")
 SELECT
+  gen_random_uuid(),
   (SELECT id FROM "UserRole" WHERE slug = 'pc_staff'),
   id,
   NOW()
@@ -153,8 +156,9 @@ WHERE slug IN (
 ON CONFLICT DO NOTHING;
 
 -- PC Kepala permissions (same as staff + delete)
-INSERT INTO "UserRolePermission" ("roleId", "permissionId", "assignedAt")
+INSERT INTO "UserRolePermission" (id, "roleId", "permissionId", "assignedAt")
 SELECT
+  gen_random_uuid(),
   (SELECT id FROM "UserRole" WHERE slug = 'pc_kepala'),
   id,
   NOW()

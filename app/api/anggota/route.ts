@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { CreateAnggotaInput, AnggotaFilter } from '@/lib/supabase';
 import { requirePermission, requireAnyPermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS, ROLES } from '@/lib/rbac';
@@ -12,6 +12,7 @@ import {
 
 // GET /api/anggota - Get all members with filtering and pagination
 export async function GET(request: NextRequest) {
+  try {
     // Check permission - allow access for Keanggotaan (view & manage), Dana Kematian, or Dana Sosial access
     const user = await requireAnyPermission([
       PERMISSIONS.VIEW_KEANGGOTAAN,
@@ -22,7 +23,6 @@ export async function GET(request: NextRequest) {
       PERMISSIONS.ACCESS_DANA_SOCIAL,
     ]);
 
-  try {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
     const kategori_anggota = searchParams.get('kategori_anggota') || 'all';
@@ -36,12 +36,21 @@ export async function GET(request: NextRequest) {
     const sortColumn = searchParams.get('sortColumn') || 'created_at';
     const sortDirection = searchParams.get('sortDirection') || 'desc';
 
+    // S1: baca data bisnis memakai service-role client (authorization sudah
+    // dilakukan requireAnyPermission di atas) — anon client tidak dipakai lagi.
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     // Check if user is admin
     const isAdmin = user?.role?.slug === ROLES.ADMINISTRATOR;
 
     // If not admin, get user's cabang from their anggota record and auto-filter
     if (!isAdmin && user?.id) {
-      const { data: userAnggota } = await supabase
+      const { data: userAnggota } = await supabaseAdmin
         .from('anggota')
         .select('nama_cabang')
         .eq('user_id', user.id)
@@ -54,7 +63,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    let query = supabase
+    let query = supabaseAdmin
       .from('anggota')
       .select('*', { count: 'exact' })
       .is('deleted_at', null);
@@ -123,12 +132,12 @@ export async function GET(request: NextRequest) {
 
 // POST /api/anggota - Create new member
 export async function POST(request: NextRequest) {
+  try {
     // Check permission
     const user = await requirePermission(PERMISSIONS.MANAGE_KEANGGOTAAN);
     // Client dengan header aktor — audit_log otomatis mencatat pelaku perubahan.
     const supabase = await getActorClient({ request });
 
-  try {
     const body: CreateAnggotaInput = await request.json();
 
     // Validate only the 3 truly required fields
