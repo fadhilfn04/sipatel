@@ -126,73 +126,44 @@ export function Header() {
 
         {/* HeaderTopbar */}
         <div className="flex items-center gap-3">
-          {<>
-              {/* {!mobileMode && (
-                <SearchDialog
-                  trigger={
-                    <Button
-                      variant="ghost"
-                      mode="icon"
-                      shape="circle"
-                      className="size-9 hover:bg-primary/10 hover:[&_svg]:text-primary"
-                    >
-                      <Search className="size-4.5!" />
-                    </Button>
-                  }
-                />
-              )} */}
-              <NotificationsSheet
-                trigger={
-                  <Button
-                    variant="ghost"
-                    mode="icon"
-                    shape="circle"
-                    className="relative size-9 hover:bg-primary/10 hover:[&_svg]:text-primary"
-                  >
-                    <Bell className="size-4.5!" />
-                    {unreadCount > 0 && (
-                      <span className="absolute top-0.5 right-0.5 h-4 min-w-4 px-0.5 rounded-full bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center leading-none">
-                        {unreadCount > 99 ? '99+' : unreadCount}
-                      </span>
-                    )}
-                  </Button>
-                }
+          <NotificationsSheet
+            trigger={
+              <Button
+                variant="ghost"
+                mode="icon"
+                shape="circle"
+                className="relative size-9 hover:bg-primary/10 hover:[&_svg]:text-primary"
+              >
+                <Bell className="size-4.5!" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-0.5 right-0.5 h-4 min-w-4 px-0.5 rounded-full bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center leading-none">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </Button>
+            }
+          />
+          <ChatSheet
+            trigger={
+              <Button
+                variant="ghost"
+                mode="icon"
+                shape="circle"
+                className="size-9 hover:bg-primary/10 hover:[&_svg]:text-primary"
+              >
+                <MessageCircleMore className="size-4.5!" />
+              </Button>
+            }
+          />
+          <UserDropdownMenu
+            trigger={
+              <img
+                className="size-9 rounded-full border-2 border-green-500 shrink-0 cursor-pointer"
+                src={toAbsoluteUrl('/media/avatars/300-2.png')}
+                alt="User Avatar"
               />
-              <ChatSheet
-                trigger={
-                  <Button
-                    variant="ghost"
-                    mode="icon"
-                    shape="circle"
-                    className="size-9 hover:bg-primary/10 hover:[&_svg]:text-primary"
-                  >
-                    <MessageCircleMore className="size-4.5!" />
-                  </Button>
-                }
-              />
-              {/* <AppsDropdownMenu
-                trigger={
-                  <Button
-                    variant="ghost"
-                    mode="icon"
-                    shape="circle"
-                    className="size-9 hover:bg-primary/10 hover:[&_svg]:text-primary"
-                  >
-                    <LayoutGrid className="size-4.5!" />
-                  </Button>
-                }
-              /> */}
-              <UserDropdownMenu
-                trigger={
-                  <img
-                    className="size-9 rounded-full border-2 border-green-500 shrink-0 cursor-pointer"
-                    src={toAbsoluteUrl('/media/avatars/300-2.png')}
-                    alt="User Avatar"
-                  />
-                }
-              />
-            </>
-          )}
+            }
+          />
         </div>
       </Container>
     </header>
