@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
         jumlah_transaksi: body.jumlah_transaksi || 0,
         jumlah_anggota: body.jumlah_anggota || 0,
         catatan: body.catatan || null,
-        dibuat_olez: body.dibuat_olez || null,
+        dibuat_oleh: body.dibuat_oleh || null,
         diverifikasi_oleh: body.diverifikasi_oleh || null,
         tanggal_disetujui: body.tanggal_disetujui || null,
         file_laporan: body.file_laporan || null,

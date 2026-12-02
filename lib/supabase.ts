@@ -994,7 +994,7 @@ export interface LaporanPeriode {
   jumlah_anggota: number;
   status_laporan: StatusLaporanEnum;
   catatan: string | null;
-  dibuat_olez: string | null;
+  dibuat_oleh: string | null;
   diverifikasi_oleh: string | null;
   tanggal_disetujui: string | null;
   file_laporan: string | null;
@@ -1035,7 +1035,7 @@ export interface CreateLaporanPeriodeInput {
   jumlah_anggota?: number;
   status_laporan?: StatusLaporanEnum;
   catatan?: string;
-  dibuat_olez?: string;
+  dibuat_oleh?: string;
   diverifikasi_oleh?: string;
   tanggal_disetujui?: string;
   file_laporan?: string;
