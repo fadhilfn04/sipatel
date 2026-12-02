@@ -95,8 +95,9 @@ test('Tanggal valid di kalender (2026-02-30 ditolak)', () => {
 });
 
 test('Deteksi tanggal masa depan', () => {
+  // Gunakan tanggal fix agar tidak flaky karena timezone boundary.
   const future = new Date();
-  future.setDate(future.getDate() + 1);
+  future.setDate(future.getDate() + 2); // +2 hari = aman lintas timezone
   assert.equal(isPengakhiranFutureDate(future.toISOString().slice(0, 10)), true);
   assert.equal(isPengakhiranFutureDate('2000-01-01'), false);
 });

@@ -780,8 +780,8 @@ export function DanaKematianFormModal({
                           value={formData.nama_anggota}
                           onChange={(e) => handleFieldChange('nama_anggota', e.target.value)}
                           required
-                          readOnly={!!selectedMember}
-                          className={selectedMember ? 'bg-muted cursor-not-allowed' : ''}
+                          readOnly={!!selectedMember || mode === 'edit'}
+                          className={selectedMember || mode === 'edit' ? 'bg-muted cursor-not-allowed' : ''}
                         />
                       </div>
                       <div className="space-y-2">
@@ -798,9 +798,9 @@ export function DanaKematianFormModal({
                           value={formData.status_anggota}
                           onValueChange={(value) => handleFieldChange('status_anggota', value)}
                           required
-                          disabled={!!selectedMember}
+                          disabled={!!selectedMember || mode === 'edit'}
                         >
-                          <SelectTrigger className={selectedMember ? 'bg-muted cursor-not-allowed' : ''}>
+                          <SelectTrigger className={selectedMember || mode === 'edit' ? 'bg-muted cursor-not-allowed' : ''}>
                             <SelectValue placeholder="Pilih status" />
                           </SelectTrigger>
                           <SelectContent>
@@ -820,7 +820,7 @@ export function DanaKematianFormModal({
                           required
                           disabled={!!selectedMember}
                         >
-                          <SelectTrigger className={selectedMember ? 'bg-muted cursor-not-allowed' : ''}>
+                          <SelectTrigger className={selectedMember || mode === 'edit' ? 'bg-muted cursor-not-allowed' : ''}>
                             <SelectValue placeholder="Pilih status MPS" />
                           </SelectTrigger>
                           <SelectContent>
@@ -1012,7 +1012,7 @@ export function DanaKematianFormModal({
                               {/* Connector line */}
                               {index < DOCUMENT_STEPS.length - 1 && (
                                 <div
-                                  className={`flex-1 h-0.5 mx-2 -mt-5 transition-colors ${
+                                  className={`flex-1 h-0.5 mx-2 mt-[18px] transition-colors ${
                                     isPast || completed ? 'bg-green-400' : 'bg-muted-foreground/20'
                                   }`}
                                 />
@@ -1228,7 +1228,9 @@ export function DanaKematianFormModal({
                               <Input
                                 placeholder="Nama yang meninggal"
                                 value={formData.nama_anggota}
-                                onChange={(e) => handleFieldChange('nama_anggota', e.target.value)}
+                                readOnly={mode === 'edit'}
+                                className={mode === 'edit' ? 'bg-muted cursor-not-allowed' : ''}
+                                onChange={(e) => { if (mode !== 'edit') handleFieldChange('nama_anggota', e.target.value); }}
                               />
                             </div>
 
