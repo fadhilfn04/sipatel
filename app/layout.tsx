@@ -20,8 +20,8 @@ import '@/components/keenicons/assets/styles.css';
 
 export const metadata: Metadata = {
   title: {
-    template: '%s | SIPATEL',
-    default: 'SIPATEL', // a default is required when creating a template
+    template: '%s | Sistem Informasi Persatuan Pensiunan Telkom',
+    default: 'Sistem Informasi Persatuan Pensiunan Telkom', // a default is required when creating a template
   }
 };
 
