@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment } from 'react';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 import {
   Dialog,
   DialogBackdrop,
@@ -174,13 +175,13 @@ export function PembayaranDetailModal({ open, onClose, pembayaran }: DetailModal
                    pembayaran.bukti_pembayaran.endsWith('.jpeg') ||
                    pembayaran.bukti_pembayaran.includes('image') ? (
                     <img
-                      src={pembayaran.bukti_pembayaran}
+                      src={signedFileUrl(pembayaran.bukti_pembayaran)}
                       alt="Bukti Pembayaran"
                       className="max-w-full h-auto rounded-lg border"
                     />
                   ) : (
                     <a
-                      href={pembayaran.bukti_pembayaran}
+                      href={signedFileUrl(pembayaran.bukti_pembayaran)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-blue-600 hover:text-blue-800 underline"
