@@ -11,6 +11,7 @@ import {
   PENGAKHIRAN_VIEW_PERMISSIONS,
 } from '@/lib/rbac';
 import { supabaseAdmin } from '@/lib/supabase-storage';
+import { prisma } from '@/lib/prisma';
 
 /**
  * GET /api/dashboard/overview?period=7d|30d|3m|6m|1y
@@ -167,7 +168,7 @@ export async function GET(request: NextRequest) {
     const iuran = { iuran: 0, tidakIuran: 0 };
 
     if (canKeanggotaan) {
-      const [totalRes, aktifRes, nonAktifRes, berhentiRes, meninggalRes, growthRes, profileRes, prevGrowthRes] =
+      const [summaryRows, growthRes, profileRes, prevGrowthRes] =
         await Promise.all([
           scoped(supabaseAdmin.from('anggota').select('*', { count: 'exact', head: true }), 'nama_cabang')
             .is('deleted_at', null),
@@ -192,24 +193,15 @@ export async function GET(request: NextRequest) {
             .lt('created_at', from.toISOString()),
         ]);
 
-      const total = totalRes.count || 0;
-      const aktif = aktifRes.count || 0;
-      const nonAktif = nonAktifRes.count || 0;
-      const berhenti = berhentiRes.count || 0;
-      const meninggal = meninggalRes.count || 0;
+      const s0 = (summaryRows[0] || {}) as Record<string, number>;
+      const total = s0.total || 0;
+      const aktif = s0.aktif || 0;
+      const nonAktif = s0.non_aktif || 0;
+      const berhenti = s0.berhenti || 0;
+      const meninggal = s0.meninggal || 0;
 
-      // Posisi pengurus saat ini: selain 'Anggota' / kosong (snapshot
-      // anggota.posisi_kepengurusan — disinkronkan dari anggota_kepengurusan).
-      const profileRows = profileRes.data || [];
-      const jabatanCount: Record<string, number> = {};
-      let pengurusAktif = 0;
-      for (const row of profileRows) {
-        const p = (row.posisi_kepengurusan || '').trim();
-        if (p && p.toLowerCase() !== 'anggota') {
-          pengurusAktif += 1;
-          jabatanCount[p] = (jabatanCount[p] || 0) + 1;
-        }
-      }
+      const pengurusAktif = s0.pengurus_aktif || 0;
+      const profileRows = profileRes as Record<string, unknown>[];
 
       keanggotaan = {
         totalAnggota: total,
@@ -220,7 +212,7 @@ export async function GET(request: NextRequest) {
         pengurusAktif,
       };
 
-      pendaftaranBaru = (growthRes.data || []).length;
+      pendaftaranBaru = ((growthRes as unknown[]) || []).length;
       pendaftaranBaruPrev = prevGrowthRes.count || 0;
 
       // ── Demografi (usia, kategori, peran keluarga, regional, iuran) ──
@@ -563,7 +555,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       period: { key: periodKey, from: from.toISOString(), to: now.toISOString() },
       scope: { cabang: scopeCabang, isScoped: !!scopeCabang },
       permissions: {
@@ -620,6 +612,8 @@ export async function GET(request: NextRequest) {
       activity,
       auditEnabled,
     });
+    res.headers.set('Cache-Control', 'private, max-age=60, stale-while-revalidate=30');
+    return res;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error('Error in GET /api/dashboard/overview:', error);
