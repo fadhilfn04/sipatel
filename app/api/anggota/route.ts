@@ -65,7 +65,8 @@ export async function GET(request: NextRequest) {
 
     let query = supabaseAdmin
       .from('anggota')
-      .select('*', { count: 'exact' })
+      // OPTIMIZED: explicit columns for list view (70+ kolom → 15 kolom yang ditampilkan di table)
+      .select('id, nik, nama_anggota, kategori_anggota, status_anggota, status_mps, status_iuran, status_keanggotaan, nama_cabang, posisi_kepengurusan, cabang_area_regional, created_at, updated_at, deleted_at', { count: 'exact' })
       .is('deleted_at', null);
 
     // Search filter
