@@ -690,26 +690,26 @@ export default function PengelolaanDataPage() {
         </Toolbar>
       </Container>
 
-      <Container className="flex flex-col max-h-[calc(100vh-200px)]">
+      <Container className="flex flex-col">
         <Card className="flex flex-col overflow-hidden">
           {/* Sticky Header Section */}
           <div className="shrink-0 border-b">
-            <CardHeader className="flex-col flex-wrap sm:flex-row items-stretch sm:items-center py-5 gap-4">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full">
-                {/* Search */}
-                <div className="relative flex-1 max-w-2xl">
-                  <Search className="size-5 text-muted-foreground absolute start-4 top-1/2 -translate-y-1/2" />
+            <CardHeader className="flex-col flex-wrap sm:flex-row items-stretch sm:items-center py-4 sm:py-5 gap-3 sm:gap-4">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-2.5 w-full">
+                {/* Search — compact di mobile */}
+                <div className="relative flex-1 sm:max-w-2xl">
+                  <Search className="size-4 sm:size-5 text-muted-foreground absolute start-3 sm:start-4 top-1/2 -translate-y-1/2" />
                   <Input
                     placeholder="Cari nama, NIK, cabang, atau lainnya..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="ps-12 h-12 text-base"
+                    className="ps-9 sm:ps-12 h-10 sm:h-12 text-sm sm:text-base"
                   />
                   {searchQuery.length > 0 && (
                     <Button
                       mode="icon"
                       variant="dim"
-                      className="absolute inset-e-1.5 top-1/2 -translate-y-1/2 h-7 w-7"
+                      className="absolute end-1.5 top-1/2 -translate-y-1/2 h-7 w-7"
                       onClick={() => setSearchQuery('')}
                     >
                       ×
@@ -717,60 +717,54 @@ export default function PengelolaanDataPage() {
                   )}
                 </div>
 
-                <Button
-                  variant="outline"
-                  onClick={() => setExportModalOpen(true)}
-                  className="w-full sm:w-auto"
-                  disabled={!anggotaData?.data || anggotaData.data.length === 0}
-                >
-                  <FileSpreadsheet className="h-4 w-4 mr-2" />
-                  <span className="hidden sm:inline">Ekspor</span>
-                  <span className="sm:hidden">Export Excel</span>
-                </Button>
-                {isAdminApprover && (
+                {/* Action buttons — grid 2 col di mobile, flex row di sm+ */}
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:items-center sm:gap-2">
                   <Button
                     variant="outline"
-                    onClick={() => setImportModalOpen(true)}
-                    className="w-full sm:w-auto"
+                    onClick={() => setExportModalOpen(true)}
+                    className="h-10 sm:h-9 text-sm"
+                    disabled={!anggotaData?.data || anggotaData.data.length === 0}
                   >
-                    <FileSpreadsheet className="h-4 w-4 mr-2" />
-                    <span className="hidden sm:inline">Impor</span>
-                    <span className="sm:hidden">Import Excel</span>
+                    <FileSpreadsheet className="size-4 mr-1.5" />
+                    <span className="hidden sm:inline">Ekspor</span>
+                    <span className="sm:hidden">Ekspor</span>
                   </Button>
-                )}
-                <Button
-                  variant="outline"
-                  onClick={() => setApprovalsOpen(true)}
-                  className="w-full sm:w-auto"
-                >
-                  <ClipboardList className="h-4 w-4 mr-2" />
-                  <span>Approval</span>
-                </Button>
-                {/* <Button
-                  onClick={() => setAddModalOpen(true)}
-                  className="w-full sm:w-auto"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  <span>Tambah Anggota</span>
-                </Button> */}
-
-                {/* Delete Button — appears when there is any selection (admin only:
-                    penghapusan non-admin wajib melalui usulan approval per anggota) */}
-                {hasSelection && isAdminApprover && (
+                  {isAdminApprover && (
+                    <Button
+                      variant="outline"
+                      onClick={() => setImportModalOpen(true)}
+                      className="h-10 sm:h-9 text-sm"
+                    >
+                      <FileSpreadsheet className="size-4 mr-1.5" />
+                      <span>Impor</span>
+                    </Button>
+                  )}
                   <Button
-                    variant="destructive"
-                    onClick={() => {
-                      setBulkDeleteMode('selected');
-                      setBulkDeleteConfirmOpen(true);
-                    }}
-                    className="w-full sm:w-auto"
+                    variant="outline"
+                    onClick={() => setApprovalsOpen(true)}
+                    className="h-10 sm:h-9 text-sm"
                   >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    {selectAllFiltered
-                      ? `Hapus ${totalCount} Data (Semua Halaman)`
-                      : `Hapus ${selectedCount} Terpilih`}
+                    <ClipboardList className="size-4 mr-1.5" />
+                    <span>Approval</span>
                   </Button>
-                )}
+                  {hasSelection && isAdminApprover && (
+                    <Button
+                      variant="destructive"
+                      onClick={() => {
+                        setBulkDeleteMode('selected');
+                        setBulkDeleteConfirmOpen(true);
+                      }}
+                      className="h-10 sm:h-9 text-sm"
+                    >
+                      <Trash2 className="size-4 mr-1.5" />
+                      <span className="truncate">
+                        {selectAllFiltered
+                          ? `Hapus ${totalCount}`
+                          : `Hapus ${selectedCount}`}
+                      </span>
+                    </Button>
+                  )}
+                </div>
               </div>
             </CardHeader>
           </div>
@@ -815,9 +809,8 @@ export default function PengelolaanDataPage() {
 
           {/* Table */}
           <div className="flex-1 overflow-auto min-h-0">
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader className="sticky top-0 z-10 bg-background">
+            <Table>
+              <TableHeader className="sticky top-0 z-10 bg-background">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <TableRow key={headerGroup.id} className="hover:bg-transparent">
                       {headerGroup.headers.map((header) => {
@@ -901,7 +894,6 @@ export default function PengelolaanDataPage() {
                   )}
                 </TableBody>
               </Table>
-            </div>
           </div>
 
           {/* Pagination */}
