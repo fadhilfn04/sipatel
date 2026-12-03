@@ -201,7 +201,8 @@ export async function GET(request: NextRequest) {
       const meninggal = s0.meninggal || 0;
 
       const pengurusAktif = s0.pengurus_aktif || 0;
-      const profileRows = profileRes as Record<string, unknown>[];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const profileRows = profileRes as any[];
 
       keanggotaan = {
         totalAnggota: total,
