@@ -47,6 +47,8 @@ export async function fetchAnggotaList(params: {
   limit?: number;
   sortColumn?: string;
   sortDirection?: 'asc' | 'desc';
+  /** 'full' → minta semua kolom dari API (fields=full), bukan hanya kolom ringkas. */
+  fields?: 'full';
 }): Promise<AnggotaListResponse> {
   const queryParams = new URLSearchParams();
   if (params.search) queryParams.set('search', params.search);
@@ -73,6 +75,9 @@ export async function fetchAnggotaList(params: {
   if (params.sortDirection) {
     queryParams.set('sortDirection', params.sortDirection);
   }
+  if (params.fields === 'full') {
+    queryParams.set('fields', 'full');
+  }
 
   const response = await fetch(`/api/anggota?${queryParams.toString()}`);
   if (!response.ok) {
@@ -96,6 +101,8 @@ export async function fetchAllAnggota(params: {
   nama_cabang?: string;
   sortColumn?: string;
   sortDirection?: 'asc' | 'desc';
+  /** 'full' → minta semua kolom dari API (fields=full). */
+  fields?: 'full';
 }): Promise<Anggota[]> {
   const PAGE_LIMIT = 1000; // Max per-page supported by Supabase
   const allRecords: Anggota[] = [];

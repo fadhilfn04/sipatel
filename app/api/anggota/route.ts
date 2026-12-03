@@ -35,6 +35,9 @@ export async function GET(request: NextRequest) {
     const offset = (page - 1) * limit;
     const sortColumn = searchParams.get('sortColumn') || 'created_at';
     const sortDirection = searchParams.get('sortDirection') || 'desc';
+    // fields=full → semua kolom (dipakai export data lengkap). Default tetap
+    // kolom ringkas agar table view tetap ringan.
+    const fields = searchParams.get('fields') || 'summary';
 
     // S1: baca data bisnis memakai service-role client (authorization sudah
     // dilakukan requireAnyPermission di atas) — anon client tidak dipakai lagi.
@@ -65,8 +68,16 @@ export async function GET(request: NextRequest) {
 
     let query = supabaseAdmin
       .from('anggota')
-      // OPTIMIZED: explicit columns for list view (70+ kolom → 15 kolom yang ditampilkan di table)
-      .select('id, nik, nama_anggota, kategori_anggota, status_anggota, status_mps, status_iuran, status_keanggotaan, nama_cabang, posisi_kepengurusan, cabang_area_regional, created_at, updated_at, deleted_at', { count: 'exact' })
+      // OPTIMIZED: default hanya kolom ringkas untuk table view (70+ kolom → 15
+      // kolom yang ditampilkan di table). `fields=full` mengembalikan semua
+      // kolom untuk konsumen yang butuh data lengkap (export Excel). Detail
+      // satu anggota tetap lewat GET /api/anggota/[id] (select('*')).
+      .select(
+        fields === 'full'
+          ? '*'
+          : 'id, nik, nama_anggota, kategori_anggota, status_anggota, status_mps, status_iuran, status_keanggotaan, nama_cabang, posisi_kepengurusan, cabang_area_regional, created_at, updated_at, deleted_at',
+        { count: 'exact' },
+      )
       .is('deleted_at', null);
 
     // Search filter

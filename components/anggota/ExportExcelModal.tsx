@@ -24,6 +24,12 @@ interface ExportExcelModalProps {
   data: any[];
   totalCount?: number;
   onFetchAllData?: (limit?: number) => Promise<any[]>;
+  /**
+   * Ambil ulang data halaman aktif dengan kolom lengkap (fields=full).
+   * Baris tabel (prop `data`) hanya memuat kolom ringkas, sehingga tanpa ini
+   * field non-ringkas (mis. Nama Bank atau Nomor Rekening) akan kosong di export.
+   */
+  onFetchCurrentPage?: () => Promise<any[]>;
 }
 
 type FieldConfig = {
@@ -33,7 +39,7 @@ type FieldConfig = {
   category: string;
 };
 
-export function ExportExcelModal({ open, onClose, data, totalCount, onFetchAllData }: ExportExcelModalProps) {
+export function ExportExcelModal({ open, onClose, data, totalCount, onFetchAllData, onFetchCurrentPage }: ExportExcelModalProps) {
   const [exporting, setExporting] = useState(false);
 
   // Export options state
@@ -188,8 +194,10 @@ export function ExportExcelModal({ open, onClose, data, totalCount, onFetchAllDa
 
       // Determine data source based on export option
       if (exportOption === 'current') {
-        exportData = data;
-        dataSource = `di halaman ini (${data.length} data)`;
+        // Baris tabel hanya memuat kolom ringkas — ambil ulang halaman aktif
+        // dengan kolom lengkap agar field terpilih tidak kosong di export.
+        exportData = onFetchCurrentPage ? await onFetchCurrentPage() : data;
+        dataSource = `di halaman ini (${exportData.length} data)`;
       } else if (exportOption === 'all' && onFetchAllData) {
         exportData = await onFetchAllData();
         dataSource = `semua data (${exportData.length} data)`;

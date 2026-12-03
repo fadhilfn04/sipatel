@@ -157,6 +157,11 @@ export default function PengelolaanDataPage() {
   });
 
   const { data: editMemberData } = useAnggota(editMemberId || '');
+  // Detail modal: baris tabel hanya memuat kolom ringkas (optimasi list API),
+  // sehingga field DetailModal (nama_bank, norek_bank, nama_pemilik_rekening,
+  // dst.) harus diambil dari record penuh GET /api/anggota/[id] — pola yang
+  // sama dengan modal edit di atas. Fallback ke data baris selama fetch.
+  const { data: selectedMemberFull } = useAnggota(selectedMember?.id || '');
   const createMutation = useCreateAnggota();
   const updateMutation = useUpdateAnggota(editMemberId || '');
   const deleteMutation = useDeleteAnggota();
@@ -406,6 +411,7 @@ export default function PengelolaanDataPage() {
           limit: Math.min(limit, 1000),
           sortColumn,
           sortDirection,
+          fields: 'full',
         });
         return result.data || [];
       }
@@ -420,9 +426,37 @@ export default function PengelolaanDataPage() {
         nama_cabang: selectedCabang,
         sortColumn,
         sortDirection,
+        fields: 'full',
       });
     } catch (error) {
       console.error('Error fetching all data:', error);
+      showToast('Gagal mengambil data untuk export. Silakan coba lagi.', 'error');
+      return [];
+    }
+  };
+
+  // Export "halaman ini": baris tabel hanya memuat kolom ringkas, sehingga data
+  // halaman aktif diambil ulang dengan kolom lengkap (fields=full) agar field
+  // terpilih di export (mis. Nama Bank / Nomor Rekening) tidak kosong.
+  const handleFetchCurrentPage = async () => {
+    try {
+      const { fetchAnggotaList } = await import('@/lib/hooks/use-anggota-api');
+      const result = await fetchAnggotaList({
+        search: searchQuery,
+        kategori_anggota: selectedKategori,
+        status_anggota: selectedStatus,
+        status_mps: selectedMps,
+        status_iuran: selectedIuran,
+        nama_cabang: selectedCabang,
+        page: pagination.pageIndex + 1,
+        limit: pagination.pageSize,
+        sortColumn,
+        sortDirection,
+        fields: 'full',
+      });
+      return result.data || [];
+    } catch (error) {
+      console.error('Error fetching current page data:', error);
       showToast('Gagal mengambil data untuk export. Silakan coba lagi.', 'error');
       return [];
     }
@@ -948,7 +982,11 @@ export default function PengelolaanDataPage() {
       </Container>
 
       {/* Modals */}
-      <DetailModal open={detailModalOpen} onClose={() => setDetailModalOpen(false)} member={selectedMember} />
+      <DetailModal
+        open={detailModalOpen}
+        onClose={() => setDetailModalOpen(false)}
+        member={selectedMemberFull ?? selectedMember}
+      />
       <MemberFormModal
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
@@ -990,6 +1028,7 @@ export default function PengelolaanDataPage() {
         data={anggotaData?.data || []}
         totalCount={anggotaData?.pagination?.total}
         onFetchAllData={handleFetchAllData}
+        onFetchCurrentPage={handleFetchCurrentPage}
       />
 
       {/* Bulk Delete Confirmation Dialog */}
