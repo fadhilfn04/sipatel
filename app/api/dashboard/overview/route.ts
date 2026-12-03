@@ -292,7 +292,13 @@ export async function GET(request: NextRequest) {
         .sort((a, b) => b.jumlah - a.jumlah)
         .slice(0, 10);
 
-      pengurusPerJabatan = Object.entries(jabatanCount)
+      // pengurusPerJaban: computed from profileRows (SQL result already has the data)
+      const jCount: Record<string, number> = {};
+      for (const row of profileRows) {
+        const p = String(row?.posisi_kepengurusan || '').trim();
+        if (p && p.toLowerCase() !== 'anggota') jCount[p] = (jCount[p] || 0) + 1;
+      }
+      pengurusPerJabatan = Object.entries(jCount)
         .map(([jabatan, jumlah]) => ({ jabatan, jumlah }))
         .sort((a, b) => b.jumlah - a.jumlah);
     }
