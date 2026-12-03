@@ -103,8 +103,8 @@ export function PenggantianRekeningForm({
               value={values.nama_bank}
               onValueChange={(namaBank) => {
                 const bank = banks.find((b) => b.nama_bank === namaBank);
-                setField('nama_bank', namaBank);
-                setField('kode_bank', bank?.kode_bank ?? null);
+                // FIX: gabungkan kedua field dalam satu onChange agar tidak saling menimpa (stale state)
+                onChange({ ...values, nama_bank: namaBank, kode_bank: bank?.kode_bank ?? null });
               }}
               disabled={isPending}
             >
