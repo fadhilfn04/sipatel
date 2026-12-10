@@ -11,7 +11,6 @@ import {
   PENGAKHIRAN_VIEW_PERMISSIONS,
 } from '@/lib/rbac';
 import { supabaseAdmin } from '@/lib/supabase-storage';
-import { prisma } from '@/lib/prisma';
 
 /**
  * GET /api/dashboard/overview?period=7d|30d|3m|6m|1y
@@ -168,7 +167,7 @@ export async function GET(request: NextRequest) {
     const iuran = { iuran: 0, tidakIuran: 0 };
 
     if (canKeanggotaan) {
-      const [summaryRows, growthRes, profileRes, prevGrowthRes] =
+      const [totalRes, aktifRes, nonAktifRes, berhentiRes, meninggalRes, growthRes, profileRes, prevGrowthRes] =
         await Promise.all([
           scoped(supabaseAdmin.from('anggota').select('*', { count: 'exact', head: true }), 'nama_cabang')
             .is('deleted_at', null),
@@ -193,16 +192,25 @@ export async function GET(request: NextRequest) {
             .lt('created_at', from.toISOString()),
         ]);
 
-      const s0 = (summaryRows[0] || {}) as Record<string, number>;
-      const total = s0.total || 0;
-      const aktif = s0.aktif || 0;
-      const nonAktif = s0.non_aktif || 0;
-      const berhenti = s0.berhenti || 0;
-      const meninggal = s0.meninggal || 0;
+      const total = totalRes.count || 0;
+      const aktif = aktifRes.count || 0;
+      const nonAktif = nonAktifRes.count || 0;
+      const berhenti = berhentiRes.count || 0;
+      const meninggal = meninggalRes.count || 0;
 
-      const pengurusAktif = s0.pengurus_aktif || 0;
+      // Posisi pengurus saat ini: selain 'Anggota' / kosong (snapshot
+      // anggota.posisi_kepengurusan — disinkronkan dari anggota_kepengurusan).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const profileRows = profileRes as any[];
+      const profileRows = (profileRes.data || []) as any[];
+      const jabatanCount: Record<string, number> = {};
+      let pengurusAktif = 0;
+      for (const row of profileRows) {
+        const p = String(row?.posisi_kepengurusan || '').trim();
+        if (p && p.toLowerCase() !== 'anggota') {
+          pengurusAktif += 1;
+          jabatanCount[p] = (jabatanCount[p] || 0) + 1;
+        }
+      }
 
       keanggotaan = {
         totalAnggota: total,
@@ -213,7 +221,7 @@ export async function GET(request: NextRequest) {
         pengurusAktif,
       };
 
-      pendaftaranBaru = ((growthRes as unknown[]) || []).length;
+      pendaftaranBaru = (growthRes.data || []).length;
       pendaftaranBaruPrev = prevGrowthRes.count || 0;
 
       // ── Demografi (usia, kategori, peran keluarga, regional, iuran) ──
@@ -292,13 +300,7 @@ export async function GET(request: NextRequest) {
         .sort((a, b) => b.jumlah - a.jumlah)
         .slice(0, 10);
 
-      // pengurusPerJaban: computed from profileRows (SQL result already has the data)
-      const jCount: Record<string, number> = {};
-      for (const row of profileRows) {
-        const p = String(row?.posisi_kepengurusan || '').trim();
-        if (p && p.toLowerCase() !== 'anggota') jCount[p] = (jCount[p] || 0) + 1;
-      }
-      pengurusPerJabatan = Object.entries(jCount)
+      pengurusPerJabatan = Object.entries(jabatanCount)
         .map(([jabatan, jumlah]) => ({ jabatan, jumlah }))
         .sort((a, b) => b.jumlah - a.jumlah);
     }
