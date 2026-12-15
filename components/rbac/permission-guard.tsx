@@ -3,8 +3,17 @@
  * Wrap components to conditionally render based on permissions
  */
 
-import { ReactNode } from 'react';
-import { useHasPermission, useHasAnyPermission, useHasAllPermissions } from '@/lib/hooks/use-rbac';
+'use client';
+
+import { ReactNode, useMemo } from 'react';
+import { useSession } from 'next-auth/react';
+import { useHasPermission } from '@/lib/hooks/use-rbac';
+import {
+  hasAllPermissions,
+  hasAnyPermission,
+  hasPermission,
+} from '@/lib/rbac';
+import type { User } from '@/app/models/user';
 
 interface PermissionGuardProps {
   children: ReactNode;
@@ -22,22 +31,23 @@ export function PermissionGuard({
   type = 'any',
   fallback = null,
 }: PermissionGuardProps) {
-  let hasAccess = false;
+  const { data: session } = useSession();
 
-  if (permission) {
-    // Single permission check
-    hasAccess = useHasPermission(permission);
-  } else if (permissions && permissions.length > 0) {
-    // Multiple permissions check
-    if (type === 'all') {
-      hasAccess = useHasAllPermissions(permissions);
-    } else {
-      hasAccess = useHasAnyPermission(permissions);
+  const hasAccess = useMemo(() => {
+    const user = (session?.user as unknown as User | null) ?? null;
+
+    if (permission) {
+      return hasPermission(user, permission);
     }
-  } else {
-    // No permission check needed
-    hasAccess = true;
-  }
+
+    if (permissions && permissions.length > 0) {
+      return type === 'all'
+        ? hasAllPermissions(user, permissions)
+        : hasAnyPermission(user, permissions);
+    }
+
+    return true;
+  }, [session, permission, permissions, type]);
 
   if (!hasAccess) {
     return <>{fallback}</>;
@@ -51,44 +61,15 @@ export function PermissionGuard({
  */
 export function withPermission<P extends object>(
   Component: React.ComponentType<P>,
-  requiredPermission: string
+  requiredPermission: string,
 ) {
   return function PermissionComponent(props: P) {
     const hasAccess = useHasPermission(requiredPermission);
 
     if (!hasAccess) {
-      return null; // Or return a fallback component
+      return null;
     }
 
     return <Component {...props} />;
   };
 }
-
-/**
- * Usage Examples:
- *
- * // Single permission
- * <PermissionGuard permission="manage_keanggotaan">
- *   <button>Edit Anggota</button>
- * </PermissionGuard>
- *
- * // Multiple permissions (any)
- * <PermissionGuard
- *   permissions={['access_dana_kematian', 'access_dana_social']}
- *   type="any"
- * >
- *   <PelayananMenu />
- * </PermissionGuard>
- *
- * // Multiple permissions (all)
- * <PermissionGuard
- *   permissions={['manage_users', 'manage_roles']}
- *   type="all"
- *   fallback={<div>Access Denied</div>}
- * >
- *   <AdminPanel />
- * </PermissionGuard>
- *
- * // HOC version
- * const ProtectedButton = withPermission(DeleteButton, 'manage_keanggotaan');
- */

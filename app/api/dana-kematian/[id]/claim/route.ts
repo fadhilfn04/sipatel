@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
-import { supabaseAdmin } from '@/lib/supabase-storage';
 import { getActorClient } from '@/lib/supabase-actor';
 import { getDakemActorContext, getActorCabang } from '@/lib/server/dakem-enforcement';
-import { canClaimClaim, canReleaseClaim } from '@/lib/server/dakem-claim-rules';
+import { canClaimClaim, canReassignClaim, canReleaseClaim } from '@/lib/server/dakem-claim-rules';
 
 async function getClient(request?: NextRequest) {
   // Client dengan header aktor — audit_log mencatat pelaku (migration 036).
@@ -63,7 +62,19 @@ export async function POST(
     let targetUserId: string;
 
     if (reassignKode) {
-      // Pengalihan kepemilikan oleh Pusat/admin.
+      // Pengalihan kepemilikan oleh Pusat/admin — boleh mengalihkan baik yang
+      // masih 'tersedia' maupun yang sudah 'diklaim' cabang lain (H6).
+      const reassignGate = canReassignClaim(
+        claim,
+        { isPusat: actor.canVerifyPP, userId: actor.userId, kodeCabang: null },
+        reassignKode,
+      );
+      if (!reassignGate.allowed) {
+        return NextResponse.json(
+          { error: reassignGate.reason, code: 'REASSIGN_NOT_ALLOWED' },
+          { status: 400 },
+        );
+      }
       targetKodeCabang = reassignKode;
       targetUserId = actor.userId;
     } else {
@@ -80,9 +91,12 @@ export async function POST(
 
     const nowIso = new Date().toISOString();
 
-    // ── UPDATE atomik (anti race dua cabang claim bersamaan) ──
-    // Kondisi WHERE memastikan baris masih 'tersedia' saat update dijalankan.
-    const { data: updated, error: updateError } = await (await getClient(request))
+    // ── UPDATE atomik ──
+    // Untuk claim cabang biasa (!reassignKode): wajib WHERE claim_status='tersedia'
+    // agar race-safe bila dua cabang claim bersamaan.
+    // Untuk reassign Pusat (reassignKode): tidak memfilter claim_status='tersedia'
+    // agar pengajuan yang sudah 'diklaim' cabang lain dapat dialihkan (H6).
+    let updateQuery = (await getClient(request))
       .from('dana_kematian')
       .update({
         claim_status: 'diklaim',
@@ -90,7 +104,7 @@ export async function POST(
         diklaim_oleh: targetUserId,
         diklaim_pada: nowIso,
         data_perubahan: {
-          ...((claim as any).data_perubahan || {}),
+          ...((claim.data_perubahan as Record<string, unknown> | null) || {}),
           actor_id: actor.userId,
           actor_role: actor.canVerifyPP ? 'pusat' : 'cabang',
           actor_nama: actorNama,
@@ -102,9 +116,13 @@ export async function POST(
         },
       })
       .eq('id', id)
-      .eq('claim_status', 'tersedia')
-      .is('deleted_at', null)
-      .select();
+      .is('deleted_at', null);
+
+    if (!reassignKode) {
+      updateQuery = updateQuery.eq('claim_status', 'tersedia');
+    }
+
+    const { data: updated, error: updateError } = await updateQuery.select();
 
     if (updateError) {
       console.error('Error claiming dana kematian:', updateError);
@@ -112,6 +130,12 @@ export async function POST(
     }
 
     if (!updated || updated.length === 0) {
+      if (reassignKode) {
+        return NextResponse.json(
+          { error: 'Dana kematian tidak ditemukan atau sudah dihapus.' },
+          { status: 404 },
+        );
+      }
       // Baris sudah diklaim pihak lain di antara pembacaan dan update ini.
       return NextResponse.json(
         { error: 'Pengajuan baru saja diklaim cabang lain.', code: 'CLAIMED_BY_OTHER' },

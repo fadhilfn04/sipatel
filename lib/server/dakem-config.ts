@@ -13,6 +13,7 @@
  * agar aplikasi tetap berjalan dan perilaku lama tidak berubah.
  */
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/supabase-storage';
 import { MAX_DEATH_CLAIM_PERIOD_YEARS } from '@/lib/config/dana-kematian-config';
 import { BERKAS_DOCUMENTS, BerkasRequiredOverride } from '@/lib/config/dana-kematian-berkas';
@@ -152,14 +153,17 @@ export function validateRequiredDocuments(value: unknown): {
  * Simpan konfigurasi + catat riwayat perubahan (audit).
  * Otorisasi admin pusat dilakukan di API route, bukan di sini.
  */
-export async function updateDakemConfig(params: {
-  key: string;
-  label: string;
-  value: unknown;
-  updatedBy: string;
-  catatan?: string | null;
-}): Promise<{ success: boolean; error?: string }> {
-  const client = getClient();
+export async function updateDakemConfig(
+  params: {
+    key: string;
+    label: string;
+    value: unknown;
+    updatedBy: string;
+    catatan?: string | null;
+  },
+  actorClient?: SupabaseClient,
+): Promise<{ success: boolean; error?: string }> {
+  const client = actorClient ?? getClient();
   if (!client) {
     return { success: false, error: 'Supabase admin client tidak tersedia.' };
   }
@@ -212,7 +216,10 @@ export async function updateDakemConfig(params: {
 }
 
 /** Riwayat perubahan konfigurasi (terbaru lebih dulu). */
-export async function getDakemConfigHistory(key?: string, limit = 50): Promise<any[]> {
+export async function getDakemConfigHistory(
+  key?: string,
+  limit = 50,
+): Promise<Record<string, unknown>[]> {
   const client = getClient();
   if (!client) return [];
   try {

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase-storage';
 import { getActorClient } from '@/lib/supabase-actor';
 import {
   requireAnyPermission,
@@ -10,6 +9,14 @@ import {
   KEPENGURUSAN_MANAGE_PERMISSIONS,
   KEPENGURUSAN_VIEW_PERMISSIONS,
 } from '@/lib/rbac';
+import {
+  evaluateTwoStageWorkflowActor,
+  type TwoStageWorkflowStatus,
+} from '@/lib/server/anggota-scope';
+import {
+  assertAnggotaCabangScope,
+  resolveActorBranch,
+} from '@/lib/server/anggota-service';
 import {
   getKepengurusanStatusConfig,
   isValidKepengurusanTransition,
@@ -38,7 +45,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireAnyPermission([...KEPENGURUSAN_VIEW_PERMISSIONS]);
+    const user = await requireAnyPermission([...KEPENGURUSAN_VIEW_PERMISSIONS]);
 
     const { id } = await context.params;
     const client = await getClient(request);
@@ -60,6 +67,12 @@ export async function GET(
     if (!data) {
       return NextResponse.json({ error: 'Perubahan kepengurusan tidak ditemukan' }, { status: 404 });
     }
+
+    const scope = await assertAnggotaCabangScope(user, {
+      kode_cabang: data.kode_cabang,
+      nama_cabang: data.nama_cabang,
+    });
+    if (!scope.allowed) return scope.error;
 
     return NextResponse.json({ data });
   } catch (error: any) {
@@ -131,6 +144,22 @@ export async function PATCH(
       );
     }
 
+    // Pemisahan role per tahap (PC vs PP) & cakupan cabang (H2)
+    const actorBranch = await resolveActorBranch(user.id);
+    const roleDecision = evaluateTwoStageWorkflowActor({
+      user,
+      actorBranch,
+      currentStatus: existing.status,
+      targetStatus: targetStatus as TwoStageWorkflowStatus,
+      submissionBranch: {
+        kode_cabang: existing.kode_cabang,
+        nama_cabang: existing.nama_cabang,
+      },
+    });
+    if (!roleDecision.allowed) {
+      return unauthorizedResponse(roleDecision.message);
+    }
+
     const now = new Date().toISOString();
 
     // ── Persetujuan: tutup jabatan lama + sync posisi ──
@@ -145,13 +174,17 @@ export async function PATCH(
       }, client);
 
       if (!applied.ok) {
+        const statusCode = applied.code === 'CONFLICT' ? 409 : 502;
         return NextResponse.json(
           {
-            error: 'Gagal menerapkan persetujuan kepengurusan. Silakan coba lagi.',
+            error:
+              applied.code === 'CONFLICT'
+                ? applied.error
+                : 'Gagal menerapkan persetujuan kepengurusan. Silakan coba lagi.',
             details: applied.error,
             code: applied.code || 'APPLY_FAILED',
           },
-          { status: 502 },
+          { status: statusCode },
         );
       }
 
@@ -193,14 +226,24 @@ export async function PATCH(
       .from('anggota_kepengurusan')
       .update(updatePayload)
       .eq('id', id)
+      .eq('status', existing.status)
       .select(KEPENGURUSAN_WITH_ANGGOTA_SELECT)
-      .single();
+      .maybeSingle();
 
     if (error) {
       console.error('Error updating anggota_kepengurusan:', error);
       return NextResponse.json(
         { error: 'Gagal memperbarui status pengajuan', details: error.message },
         { status: 500 },
+      );
+    }
+    if (!data) {
+      return NextResponse.json(
+        {
+          error: 'Status pengajuan sudah berubah oleh pengguna lain. Muat ulang halaman dan coba lagi.',
+          code: 'CONFLICT',
+        },
+        { status: 409 },
       );
     }
 

@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
 import { prisma } from '@/lib/prisma';
 import { deleteFromS3, uploadToS3 } from '@/lib/s3-upload';
+import { SAFE_USER_SELECT } from '@/lib/server/user-management-guard';
 import { systemLog } from '@/services/system-log';
 import { AccountProfileSchema } from '@/app/(protected)/user-management/account/forms/account-profile-schema';
 import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Save or update the user in the database
+    // Save or update the user in the database (never exposes password hash)
     const updatedUser = await prisma.user.update({
       where: { id: session.user.id },
       data: {
@@ -77,6 +78,7 @@ export async function POST(request: NextRequest) {
               ? avatarUrl
               : undefined,
       },
+      select: SAFE_USER_SELECT,
     });
 
     // Log the event

@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const anggotaId = searchParams.get('anggota_id') || '';
-    const module = searchParams.get('module') || '';
+    const auditModule = searchParams.get('module') || '';
     const tableName = searchParams.get('table_name') || '';
     const action = searchParams.get('action') || '';
     const actorUserId = searchParams.get('actor_user_id') || '';
@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
       .order('occurred_at', { ascending: false });
 
     if (anggotaId) query = query.eq('anggota_id', anggotaId);
-    if (module) query = query.eq('module', module);
+    if (auditModule) query = query.eq('module', auditModule);
     if (tableName) query = query.eq('table_name', tableName);
     if (action) query = query.eq('action', action);
     if (actorUserId) query = query.eq('actor_user_id', actorUserId);

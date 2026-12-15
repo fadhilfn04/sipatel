@@ -122,6 +122,44 @@ export function canClaimClaim(
   return { allowed: true };
 }
 
+/** Status terminal di mana penugasan tidak boleh lagi dialihkan. */
+export const NON_REASSIGNABLE_STATUSES = ['selesai', 'ditolak', 'batal'] as const;
+
+/**
+ * Apakah Pusat/admin boleh mengalihkan (reassign) kepemilikan pengajuan
+ * ke cabang target — berlaku baik saat `claim_status` masih `'tersedia'`
+ * maupun sudah `'diklaim'` cabang lain (H6 fix).
+ */
+export function canReassignClaim(
+  claim: DakemClaimAssignment,
+  actor: DakemClaimActor,
+  targetKodeCabang: string | null | undefined,
+): { allowed: boolean; reason?: string } {
+  if (!actor.isPusat) {
+    return {
+      allowed: false,
+      reason: 'Pengalihan kepemilikan pengajuan hanya dapat dilakukan oleh Pusat.',
+    };
+  }
+
+  if (!targetKodeCabang || !targetKodeCabang.trim()) {
+    return {
+      allowed: false,
+      reason: 'Kode cabang tujuan pengalihan wajib diisi.',
+    };
+  }
+
+  const status = String(claim.status_proses || '');
+  if ((NON_REASSIGNABLE_STATUSES as readonly string[]).includes(status)) {
+    return {
+      allowed: false,
+      reason: `Pengajuan berstatus terminal '${status}' tidak dapat dialihkan kepemilikannya.`,
+    };
+  }
+
+  return { allowed: true };
+}
+
 /** Apakah aktor boleh melepas (release) pengajuan kembali ke tersedia? */
 export function canReleaseClaim(
   claim: DakemClaimAssignment,

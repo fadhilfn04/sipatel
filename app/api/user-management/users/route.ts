@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import bcrypt from 'bcrypt';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
+import { guardPermissions } from '@/lib/api-guard';
 import { prisma } from '@/lib/prisma';
+import { PERMISSIONS } from '@/lib/rbac';
+import {
+  SAFE_USER_SELECT,
+  validateUserRoleOnCreate,
+} from '@/lib/server/user-management-guard';
 import { systemLog } from '@/services/system-log';
 import {
   UserAddSchema,
   UserAddSchemaType,
 } from '@/app/(protected)/user-management/users/forms/user-add-schema';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 import { UserStatus } from '@/app/models/user';
 
 export async function GET(req: NextRequest) {
@@ -23,15 +27,11 @@ export async function GET(req: NextRequest) {
   const roleId = searchParams.get('roleId') || null;
 
   try {
-    // Validate user session
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_USERS],
+      'Anda tidak memiliki akses untuk melihat daftar pengguna',
+    );
+    if (guard.error) return guard.error;
 
     // Map status query to enum type, fallback to null if invalid
     const statusFilter =
@@ -120,15 +120,13 @@ export async function GET(req: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    // Validate user session
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_USERS],
+      'Anda tidak memiliki akses untuk menambah pengguna',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const clientIp = getClientIP(request);
     const body = await request.json();
@@ -170,6 +168,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const roleCheck = validateUserRoleOnCreate({
+      actorRoleSlug: actor.role?.slug,
+      targetRoleSlug: existingRole.slug,
+    });
+    if (!roleCheck.allowed) {
+      return NextResponse.json(
+        { error: roleCheck.message, message: roleCheck.message },
+        { status: roleCheck.status ?? 403 },
+      );
+    }
+
     // Hash the email as the default password for the new user
     const hashedPassword = await bcrypt.hash(email, 10);
 
@@ -185,13 +194,14 @@ export async function POST(request: NextRequest) {
           emailVerifiedAt: new Date(), // Auto-verify email for admin-created users
           roleId,
         },
+        select: SAFE_USER_SELECT,
       });
 
       // Log the event
       await systemLog(
         {
           event: 'create',
-          userId: session.user.id,
+          userId: actor.id,
           entityId: user.id,
           entityType: 'user',
           description: 'User added by user.',

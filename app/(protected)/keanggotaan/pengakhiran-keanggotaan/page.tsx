@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 import {
   CalendarDays,
   Check,
@@ -641,7 +642,7 @@ export default function PengakhiranKeanggotaanPage() {
                     {form.file_dokumen_pendukung && (
                       <div className="flex items-center gap-2 text-sm">
                         <a
-                          href={form.file_dokumen_pendukung}
+                          href={signedFileUrl(form.file_dokumen_pendukung)}
                           target="_blank"
                           rel="noreferrer"
                           className="font-medium text-primary hover:underline"

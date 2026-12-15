@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/rbac-server';
-import { hasPermission } from '@/lib/rbac';
-import { PERMISSIONS } from '@/lib/rbac';
+import { hasPermission, PERMISSIONS } from '@/lib/rbac';
+import { getActorClient } from '@/lib/supabase-actor';
 import {
   DAKEM_CONFIG_KEYS,
   getDakemConfigHistory,
@@ -64,19 +64,23 @@ export async function PUT(request: NextRequest) {
   const body = await request.json();
   const key = body?.key;
   const catatan = body?.catatan ?? null;
+  const actorClient = await getActorClient({ request, reason: catatan });
 
   if (key === DAKEM_CONFIG_KEYS.MAX_PERIOD_YEARS) {
     const check = validateMaxPeriodYears(body?.value);
     if (!check.valid) {
       return NextResponse.json({ error: check.message }, { status: 400 });
     }
-    const result = await updateDakemConfig({
-      key,
-      label: 'Batas Maksimal Pengajuan (Tahun)',
-      value: check.value,
-      updatedBy: admin.id,
-      catatan,
-    });
+    const result = await updateDakemConfig(
+      {
+        key,
+        label: 'Batas Maksimal Pengajuan (Tahun)',
+        value: check.value,
+        updatedBy: admin.id,
+        catatan,
+      },
+      actorClient,
+    );
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 500 });
     }
@@ -88,13 +92,16 @@ export async function PUT(request: NextRequest) {
     if (!check.valid) {
       return NextResponse.json({ error: check.message }, { status: 400 });
     }
-    const result = await updateDakemConfig({
-      key,
-      label: 'Dokumen Wajib Pengajuan',
-      value: check.value,
-      updatedBy: admin.id,
-      catatan,
-    });
+    const result = await updateDakemConfig(
+      {
+        key,
+        label: 'Dokumen Wajib Pengajuan',
+        value: check.value,
+        updatedBy: admin.id,
+        catatan,
+      },
+      actorClient,
+    );
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 500 });
     }

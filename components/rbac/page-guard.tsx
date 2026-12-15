@@ -5,9 +5,15 @@
 
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { useHasPermission } from '@/lib/hooks/use-rbac';
+import { useSession } from 'next-auth/react';
+import {
+  hasAllPermissions,
+  hasAnyPermission,
+  hasPermission,
+} from '@/lib/rbac';
+import type { User } from '@/app/models/user';
 
 interface PageGuardProps {
   children: React.ReactNode;
@@ -25,23 +31,31 @@ export function PageGuard({
   fallback = null,
 }: PageGuardProps) {
   const router = useRouter();
-  const hasAccess = permission
-    ? useHasPermission(permission)
-    : permissions && permissions.length > 0
-    ? type === 'all'
-      ? // For 'all', we'd need to check all permissions - but for now just check if user has any
-        // This is a limitation of client-side checking
-        useHasPermission(permissions[0] || '')
-      : useHasPermission(permissions[0] || '')
-    : true;
+  const { data: session, status } = useSession();
+
+  const hasAccess = useMemo(() => {
+    const user = (session?.user as unknown as User | null) ?? null;
+
+    if (permission) {
+      return hasPermission(user, permission);
+    }
+
+    if (permissions && permissions.length > 0) {
+      return type === 'all'
+        ? hasAllPermissions(user, permissions)
+        : hasAnyPermission(user, permissions);
+    }
+
+    return true;
+  }, [session, permission, permissions, type]);
 
   useEffect(() => {
-    if (!hasAccess) {
+    if (status !== 'loading' && !hasAccess) {
       router.push('/unauthorized');
     }
-  }, [hasAccess, router]);
+  }, [status, hasAccess, router]);
 
-  if (!hasAccess) {
+  if (status === 'loading' || !hasAccess) {
     return <>{fallback}</>;
   }
 
@@ -51,11 +65,11 @@ export function PageGuard({
 /**
  * Higher-order component for page protection
  */
-export function withPagePermission(
-  Component: React.ComponentType<any>,
-  requiredPermission: string
+export function withPagePermission<P extends object>(
+  Component: React.ComponentType<P>,
+  requiredPermission: string,
 ) {
-  return function ProtectedPage(props: any) {
+  return function ProtectedPage(props: P) {
     return (
       <PageGuard permission={requiredPermission}>
         <Component {...props} />

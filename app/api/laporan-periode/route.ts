@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, CreateLaporanPeriodeInput } from '@/lib/supabase';
+import type { CreateLaporanPeriodeInput } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
 
@@ -12,6 +13,12 @@ export async function GET(request: NextRequest) {
       PERMISSIONS.MANAGE_LAPORAN,
     ], 'Anda tidak memiliki akses ke modul Keuangan');
     if (guard.error) return guard.error;
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
     const searchParams = request.nextUrl.searchParams;
     const tipe = searchParams.get('tipe_laporan') || '';
     const status = searchParams.get('status_laporan') || '';
@@ -21,7 +28,7 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '10');
     const offset = (page - 1) * limit;
 
-    let query = supabase
+    let query = supabaseAdmin
       .from('laporan_periode')
       .select('*', { count: 'exact' })
       .is('deleted_at', null);

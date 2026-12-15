@@ -11,7 +11,7 @@
  */
 
 import type { PenggantianRekeningFormValues } from '@/lib/anggota-rekening';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export interface RekeningSnapshot {
@@ -52,7 +52,13 @@ export async function applyPenggantianRekening(
   client?: SupabaseClient,
 ): Promise<ApplyPenggantianRekeningResult> {
   const { anggotaId, before, usulan } = args;
-  const db = client ?? supabase;
+  const db = client ?? supabaseAdmin;
+  if (!db) {
+    return {
+      data: null,
+      error: 'Supabase service client tidak dikonfigurasi untuk penggantian rekening.',
+    };
+  }
   const nowIso = new Date().toISOString();
 
   // 0) Jalur utama: RPC atomik (migration 036) — rekening aktif + histori

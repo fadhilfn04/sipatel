@@ -1,24 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
+import { guardPermissions } from '@/lib/api-guard';
 import { prisma } from '@/lib/prisma';
+import { PERMISSIONS } from '@/lib/rbac';
+import { validateDefaultRoleChange } from '@/lib/server/user-management-guard';
 import { systemLog } from '@/services/system-log';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_ROLES],
+      'Anda tidak memiliki akses untuk mengubah role default',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const clientIp = getClientIP(request);
     const { id } = await params;
@@ -43,6 +43,16 @@ export async function PATCH(
       );
     }
 
+    const defaultCheck = validateDefaultRoleChange({
+      targetRoleSlug: role.slug,
+    });
+    if (!defaultCheck.allowed) {
+      return NextResponse.json(
+        { error: defaultCheck.message, message: defaultCheck.message },
+        { status: defaultCheck.status ?? 403 },
+      );
+    }
+
     // Reset all other roles to isDefault = false and set the specified role to isDefault = true in a transaction
     await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       // Set all roles' isDefault to false
@@ -61,7 +71,7 @@ export async function PATCH(
       await systemLog(
         {
           event: 'update',
-          userId: session.user.id,
+          userId: actor.id,
           entityId: id,
           entityType: 'user.role',
           description: 'User role set default.',

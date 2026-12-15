@@ -9,15 +9,134 @@
  * — migration 027.
  */
 
+import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-storage';
 import type { UpdateAnggotaInput, CreateAnggotaInput } from '@/lib/supabase';
+import {
+  ADMIN_ROLE_SLUGS,
+  evaluateAnggotaCabangScope,
+  isAdminRoleUser,
+  isPusatOrAdminUser,
+  type ActorBranchInfo,
+  type ActorLike,
+  type BranchTarget,
+} from '@/lib/server/anggota-scope';
 
-export const ADMIN_ROLE_SLUGS = ['admin', 'administrator', 'owner'];
+export { ADMIN_ROLE_SLUGS, isPusatOrAdminUser };
 
 /** Apakah aktor adalah admin (penyetuju) — superuser aplikasi. */
-export function isAdminActor(user: { role?: { slug?: string | null } | null } | null): boolean {
-  const slug = user?.role?.slug || '';
-  return ADMIN_ROLE_SLUGS.includes(slug);
+export function isAdminActor(user: ActorLike | null | undefined): boolean {
+  return isAdminRoleUser(user);
+}
+
+/** Resolve cabang aktor dari tabel `anggota` (berdasarkan `user_id` Prisma). */
+export async function resolveActorBranch(
+  userId: string | null | undefined,
+): Promise<ActorBranchInfo> {
+  if (!supabaseAdmin || !userId) {
+    return { kodeCabang: null, namaCabang: null };
+  }
+  const { data } = await supabaseAdmin
+    .from('anggota')
+    .select('kode_cabang, nama_cabang')
+    .eq('user_id', userId)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  return {
+    kodeCabang: data?.kode_cabang ?? null,
+    namaCabang: data?.nama_cabang ?? null,
+  };
+}
+
+export type AnggotaScopeAssertion =
+  | { allowed: true; error: null }
+  | { allowed: false; error: NextResponse };
+
+/**
+ * Guard terpusat anti-IDOR lintas cabang (H1):
+ * - Pusat & Administrator otomatis lolos.
+ * - User cabang wajib cocok `kode_cabang` / `nama_cabang` dengan anggota target.
+ */
+export async function assertAnggotaCabangScope(
+  user: ActorLike | null | undefined,
+  anggota: BranchTarget,
+): Promise<AnggotaScopeAssertion> {
+  if (isPusatOrAdminUser(user)) {
+    return { allowed: true, error: null };
+  }
+
+  const branch = await resolveActorBranch(user?.id);
+  const decision = evaluateAnggotaCabangScope(
+    {
+      isPusatOrAdmin: false,
+      kodeCabang: branch.kodeCabang,
+      namaCabang: branch.namaCabang,
+    },
+    anggota,
+  );
+
+  if (!decision.allowed) {
+    return {
+      allowed: false,
+      error: NextResponse.json(
+        {
+          error:
+            decision.message ||
+            'Anda tidak memiliki akses ke data anggota dari cabang lain.',
+          code: 'CROSS_BRANCH_FORBIDDEN',
+        },
+        { status: 403 },
+      ),
+    };
+  }
+
+  return { allowed: true, error: null };
+}
+
+/**
+ * Varian helper yang langsung me-lookup `anggota_id` dari DB untuk sub-route
+ * yang hanya menerima parameter `id` (mis. kematian, kepengurusan, mutasi,
+ * pengakhiran, history).
+ */
+export async function assertAnggotaIdCabangScope(
+  user: ActorLike | null | undefined,
+  anggotaId: string,
+): Promise<
+  | { allowed: true; error: null }
+  | { allowed: false; error: NextResponse }
+> {
+  if (isPusatOrAdminUser(user)) {
+    return { allowed: true, error: null };
+  }
+  if (!supabaseAdmin) {
+    return {
+      allowed: false,
+      error: NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      ),
+    };
+  }
+
+  const { data: anggota } = await supabaseAdmin
+    .from('anggota')
+    .select('id, kode_cabang, nama_cabang')
+    .eq('id', anggotaId)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (!anggota) {
+    return {
+      allowed: false,
+      error: NextResponse.json(
+        { error: 'Anggota tidak ditemukan' },
+        { status: 404 },
+      ),
+    };
+  }
+
+  return assertAnggotaCabangScope(user, anggota);
 }
 
 /**

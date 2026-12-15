@@ -1,22 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
+import { guardPermissions } from '@/lib/api-guard';
 import { prisma } from '@/lib/prisma';
+import { PERMISSIONS } from '@/lib/rbac';
 import { deleteFromS3, uploadToS3 } from '@/lib/s3-upload';
 import { systemLog } from '@/services/system-log';
 import { GeneralSettingsSchema } from '@/app/(protected)/user-management/settings/forms/general-settings-schema';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_SYSTEM],
+      'Anda tidak memiliki akses untuk mengubah pengaturan umum',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const clientIp = getClientIP(request);
     const settings = await prisma.systemSetting.findFirst();
@@ -135,8 +134,8 @@ export async function POST(request: NextRequest) {
     // Log the event
     await systemLog({
       event: 'update',
-      userId: session.user.id,
-      entityId: session.user.id,
+      userId: actor.id,
+      entityId: actor.id,
       entityType: 'system.settings',
       description: 'System settings updated.',
       ipAddress: clientIp,

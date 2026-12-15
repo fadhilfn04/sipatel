@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase-storage';
 import { getActorClient } from '@/lib/supabase-actor';
 import {
   requireAnyPermission,
@@ -10,6 +9,14 @@ import {
   PENGAKHIRAN_MANAGE_PERMISSIONS,
   PENGAKHIRAN_VIEW_PERMISSIONS,
 } from '@/lib/rbac';
+import {
+  evaluateTwoStageWorkflowActor,
+  type TwoStageWorkflowStatus,
+} from '@/lib/server/anggota-scope';
+import {
+  assertAnggotaCabangScope,
+  resolveActorBranch,
+} from '@/lib/server/anggota-service';
 import {
   getPengakhiranStatusConfig,
   isValidPengakhiranTransition,
@@ -38,7 +45,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireAnyPermission([...PENGAKHIRAN_VIEW_PERMISSIONS]);
+    const user = await requireAnyPermission([...PENGAKHIRAN_VIEW_PERMISSIONS]);
 
     const { id } = await context.params;
     const client = await getClient(request);
@@ -60,6 +67,12 @@ export async function GET(
     if (!data) {
       return NextResponse.json({ error: 'Pengakhiran keanggotaan tidak ditemukan' }, { status: 404 });
     }
+
+    const scope = await assertAnggotaCabangScope(user, {
+      kode_cabang: data.kode_cabang,
+      nama_cabang: data.nama_cabang,
+    });
+    if (!scope.allowed) return scope.error;
 
     return NextResponse.json({ data });
   } catch (error: any) {
@@ -132,6 +145,22 @@ export async function PATCH(
       );
     }
 
+    // Pemisahan role per tahap (PC vs PP) & cakupan cabang (H2)
+    const actorBranch = await resolveActorBranch(user.id);
+    const roleDecision = evaluateTwoStageWorkflowActor({
+      user,
+      actorBranch,
+      currentStatus: existing.status,
+      targetStatus: targetStatus as TwoStageWorkflowStatus,
+      submissionBranch: {
+        kode_cabang: existing.kode_cabang,
+        nama_cabang: existing.nama_cabang,
+      },
+    });
+    if (!roleDecision.allowed) {
+      return unauthorizedResponse(roleDecision.message);
+    }
+
     const now = new Date().toISOString();
     const updatePayload: Record<string, unknown> = {
       status: targetStatus,
@@ -171,13 +200,12 @@ export async function PATCH(
       .from('pengakhiran_keanggotaan')
       .update(updatePayload)
       .eq('id', id)
+      .eq('status', existing.status)
       .select(PENGAKHIRAN_WITH_ANGGOTA_SELECT)
-      .single();
+      .maybeSingle();
 
-    if (error) {
-      console.error('Error updating pengakhiran_keanggotaan:', error);
-
-      // Rollback konsistensi bila status anggota sudah berubah namun update gagal.
+    if (error || !data) {
+      // Rollback konsistensi bila status anggota sudah berubah namun update gagal/konflik.
       if (targetStatus === 'disetujui_pp') {
         await client
           .from('anggota')
@@ -186,8 +214,19 @@ export async function PATCH(
           .eq('status_keanggotaan', 'berhenti');
       }
 
+      if (!error && !data) {
+        return NextResponse.json(
+          {
+            error: 'Status pengajuan sudah berubah oleh pengguna lain. Muat ulang halaman dan coba lagi.',
+            code: 'CONFLICT',
+          },
+          { status: 409 },
+        );
+      }
+
+      console.error('Error updating pengakhiran_keanggotaan:', error);
       return NextResponse.json(
-        { error: 'Gagal memperbarui status pengajuan', details: error.message },
+        { error: 'Gagal memperbarui status pengajuan', details: error?.message },
         { status: 500 },
       );
     }

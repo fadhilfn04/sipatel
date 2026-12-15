@@ -1,40 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
+import { guardPermissions } from '@/lib/api-guard';
 import { prisma } from '@/lib/prisma';
+import { PERMISSIONS, ROLES } from '@/lib/rbac';
+import {
+  SAFE_USER_WITH_ROLE_SELECT,
+  validateUserDeletion,
+  validateUserRoleUpdate,
+} from '@/lib/server/user-management-guard';
 import { systemLog } from '@/services/system-log';
 import {
   UserProfileSchema,
   UserProfileSchemaType,
 } from '@/app/(protected)/user-management/users/[id]/forms/user-profile-schema';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 import { UserStatus } from '@/app/models/user';
 
-// GET: Fetch a specific user by ID, including role
+// GET: Fetch a specific user by ID, including role (never exposes password hash)
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    // Validate user session
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_USERS],
+      'Anda tidak memiliki akses untuk melihat detail pengguna',
+    );
+    if (guard.error) return guard.error;
 
     const { id } = await params;
 
-    // Fetch the user and their associated roles
+    // Fetch the user and their associated role without exposing `password`
     const user = await prisma.user.findUnique({
       where: { id },
-      include: {
-        role: true,
-      },
+      select: SAFE_USER_WITH_ROLE_SELECT,
     });
 
     if (!user) {
@@ -53,21 +52,19 @@ export async function GET(
   }
 }
 
-// PUT: Edit a specific permission by ID
+// PUT: Edit a specific user by ID
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    // Validate user session
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_USERS],
+      'Anda tidak memiliki akses untuk mengubah data pengguna',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const { id } = await params;
 
@@ -103,8 +100,47 @@ export async function PUT(
       );
     }
 
-    // Snapshot user lama untuk audit old/new (migration 036).
-    const existingUser = await prisma.user.findUnique({ where: { id } });
+    // Snapshot user lama untuk audit old/new + guard self/last-admin.
+    const existingUser = await prisma.user.findUnique({
+      where: { id },
+      include: { role: true },
+    });
+    if (!existingUser) {
+      return NextResponse.json(
+        { message: 'Record not found. Someone might have deleted it already.' },
+        { status: 404 },
+      );
+    }
+
+    const otherActiveAdminCount =
+      existingUser.role?.slug === ROLES.ADMINISTRATOR
+        ? await prisma.user.count({
+            where: {
+              id: { not: id },
+              isTrashed: false,
+              status: UserStatus.ACTIVE,
+              role: { slug: ROLES.ADMINISTRATOR },
+            },
+          })
+        : 1;
+
+    const updateGuard = validateUserRoleUpdate({
+      actorId: actor.id,
+      actorRoleSlug: actor.role?.slug,
+      targetUserId: id,
+      currentRoleId: existingUser.roleId,
+      currentRoleSlug: existingUser.role?.slug,
+      nextRoleId: roleId,
+      nextRoleSlug: roleExists.slug,
+      nextStatus: status,
+      otherActiveAdminCount,
+    });
+    if (!updateGuard.allowed) {
+      return NextResponse.json(
+        { error: updateGuard.message, message: updateGuard.message },
+        { status: updateGuard.status ?? 403 },
+      );
+    }
 
     // Use a transaction to insert multiple records atomically
     await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
@@ -117,7 +153,7 @@ export async function PUT(
       await systemLog(
         {
           event: 'update',
-          userId: session.user.id,
+          userId: actor.id,
           entityId: user.id,
           entityType: 'user.profile',
           description: 'User profile updated.',
@@ -154,16 +190,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    // Validate user session
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_USERS],
+      'Anda tidak memiliki akses untuk menghapus pengguna',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
-
+    const actor = guard.user;
     const clientIp = getClientIP(request);
     const { id } = await params;
 
@@ -174,18 +207,48 @@ export async function DELETE(
       );
     }
 
-    // Check if the role exists
-    const userToDelete = await prisma.user.findUnique({ where: { id } });
-    if (userToDelete && userToDelete.isProtected) {
+    // Check if the user exists & enforce protected / self / last-admin guards
+    const userToDelete = await prisma.user.findUnique({
+      where: { id },
+      include: { role: true },
+    });
+    if (!userToDelete) {
       return NextResponse.json(
-        { message: 'You do not have permission to delete system users.' },
-        { status: 401 },
+        { message: 'Record not found. Someone might have deleted it already.' },
+        { status: 404 },
+      );
+    }
+
+    const otherActiveAdminCount =
+      userToDelete.role?.slug === ROLES.ADMINISTRATOR
+        ? await prisma.user.count({
+            where: {
+              id: { not: id },
+              isTrashed: false,
+              status: UserStatus.ACTIVE,
+              role: { slug: ROLES.ADMINISTRATOR },
+            },
+          })
+        : 1;
+
+    const deleteGuard = validateUserDeletion({
+      actorId: actor.id,
+      actorRoleSlug: actor.role?.slug,
+      targetUserId: id,
+      targetIsProtected: userToDelete.isProtected,
+      targetRoleSlug: userToDelete.role?.slug,
+      otherActiveAdminCount,
+    });
+    if (!deleteGuard.allowed) {
+      return NextResponse.json(
+        { error: deleteGuard.message, message: deleteGuard.message },
+        { status: deleteGuard.status ?? 403 },
       );
     }
 
     // Use a transaction to insert multiple records atomically
     await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const user = await prisma.user.update({
+      const user = await tx.user.update({
         where: { id, isProtected: false },
         data: { isTrashed: true, status: UserStatus.INACTIVE },
       });
@@ -194,7 +257,7 @@ export async function DELETE(
       await systemLog(
         {
           event: 'trash',
-          userId: session.user.id,
+          userId: actor.id,
           entityId: user.id,
           entityType: 'user',
           description: 'User trashed.',

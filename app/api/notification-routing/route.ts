@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
-import { supabaseAdmin } from '@/lib/supabase-storage';
+import { guardPermissions } from '@/lib/api-guard';
+import { PERMISSIONS } from '@/lib/rbac';
 import { getActorClient } from '@/lib/supabase-actor';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 
 async function getClient(request?: NextRequest) {
   // Client dengan header aktor — audit_log mencatat pelaku (migration 036).
@@ -12,8 +11,11 @@ async function getClient(request?: NextRequest) {
 // GET /api/notification-routing — list all routing rules
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const guard = await guardPermissions(
+      [PERMISSIONS.ACCESS_USER_MANAGEMENT, PERMISSIONS.MANAGE_SYSTEM],
+      'Anda tidak memiliki akses untuk melihat konfigurasi notifikasi',
+    );
+    if (guard.error) return guard.error;
 
     const { data, error } = await (await getClient())
       .from('notification_routing')
@@ -23,17 +25,21 @@ export async function GET() {
     if (error) throw error;
 
     return NextResponse.json({ data: data || [] });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('GET /api/notification-routing error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Terjadi kesalahan pada server';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 // POST /api/notification-routing — create a new routing rule
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_SYSTEM],
+      'Anda tidak memiliki akses untuk menambah konfigurasi notifikasi',
+    );
+    if (guard.error) return guard.error;
 
     const body = await request.json();
     const { event_type, event_label, description, target_role_slugs, is_enabled } = body;
@@ -68,9 +74,10 @@ export async function POST(request: NextRequest) {
     if (error) throw error;
 
     return NextResponse.json({ data }, { status: 201 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('POST /api/notification-routing error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Terjadi kesalahan pada server';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -78,8 +85,11 @@ export async function POST(request: NextRequest) {
 // Body: Array<{ event_type: string; target_role_slugs: string[]; is_enabled: boolean }>
 export async function PUT(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_SYSTEM],
+      'Anda tidak memiliki akses untuk mengubah konfigurasi notifikasi',
+    );
+    if (guard.error) return guard.error;
 
     const body = await request.json();
     const rules: Array<{ event_type: string; target_role_slugs: string[]; is_enabled: boolean }> = body.rules;
@@ -108,17 +118,21 @@ export async function PUT(request: NextRequest) {
     );
 
     return NextResponse.json({ data: updates });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('PUT /api/notification-routing error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Terjadi kesalahan pada server';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 // DELETE /api/notification-routing?event_type=xxx — delete a routing rule
 export async function DELETE(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_SYSTEM],
+      'Anda tidak memiliki akses untuk menghapus konfigurasi notifikasi',
+    );
+    if (guard.error) return guard.error;
 
     const eventType = request.nextUrl.searchParams.get('event_type');
     if (!eventType) {
@@ -133,8 +147,9 @@ export async function DELETE(request: NextRequest) {
     if (error) throw error;
 
     return NextResponse.json({ message: 'Routing rule deleted' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('DELETE /api/notification-routing error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Terjadi kesalahan pada server';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

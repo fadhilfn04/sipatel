@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
-import { supabaseAdmin } from '@/lib/supabase-storage';
 import { getActorClient } from '@/lib/supabase-actor';
 import { getDakemActorContext } from '@/lib/server/dakem-enforcement';
+import { mapDocumentVerifications } from '@/lib/server/dakem-verify-map';
 import { isValidStatusTransition } from '@/lib/workflow/dana-kematian-transitions';
 import {
   notifyDanaKematianVerified,
@@ -100,14 +100,16 @@ export async function POST(
       updateData.pusat_tanggal_validasi = nowIso.slice(0, 10);
       if (body?.benefitAmount) updateData.besaran_dana_kematian = body.benefitAmount;
       if (body?.catatan) updateData.pusat_catatan_verifikasi = body.catatan;
-      // Flag verifikasi dokumen (dokumen_*_verified).
-      if (body?.documentVerifications && typeof body.documentVerifications === 'object') {
-        for (const [docKey, v] of Object.entries(body.documentVerifications as Record<string, any>)) {
-          if (v && typeof v.verified === 'boolean') {
-            const verifiedField = `${String(docKey).replace('file_', 'dokumen_')}_verified`;
-            updateData[verifiedField] = v.verified;
-          }
+      // Flag verifikasi dokumen (dokumen_*_verified) via explicit allowlist map (M4).
+      if (body?.documentVerifications !== undefined) {
+        const mappedDocs = mapDocumentVerifications(body.documentVerifications);
+        if (!mappedDocs.valid) {
+          return NextResponse.json(
+            { error: mappedDocs.error, invalidKeys: mappedDocs.invalidKeys, code: 'UNKNOWN_DOCUMENT_KEY' },
+            { status: 400 },
+          );
         }
+        Object.assign(updateData, mappedDocs.columns);
       }
     } else if (action === 'return') {
       targetStatus = 'pending_dokumen';

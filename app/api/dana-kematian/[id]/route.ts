@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 import { UpdateDanaKematianInput } from '@/lib/supabase';
-import { supabaseAdmin } from '@/lib/supabase-storage';
 import { getActorClient } from '@/lib/supabase-actor';
 import { isValidStatusTransition } from '@/lib/workflow/dana-kematian-transitions';
 import {
@@ -12,6 +11,10 @@ import {
 import { validateDakemDateOrder, formatDateOrderErrors } from '@/lib/utils/dakem-date-order';
 import { getDakemActorContext, getActorCabang, validateCabangPatchPermissions } from '@/lib/server/dakem-enforcement';
 import { canEditClaim } from '@/lib/server/dakem-claim-rules';
+import {
+  canActorViewDakemClaim,
+  sanitizeDakemClaimForActor,
+} from '@/lib/server/dakem-visibility';
 import { getMaxDeathClaimPeriodYears, getRequiredDocumentOverride } from '@/lib/server/dakem-config';
 import { isBerkasLengkap } from '@/lib/config/dana-kematian-berkas';
 import {
@@ -63,6 +66,27 @@ export async function GET(
       );
     }
 
+    // M5: Scoping baca detail untuk user PC + masking PII ahli waris bila 'tersedia'
+    if (actor.isCabangOnly) {
+      const actorCabang = await getActorCabang(actor.userId);
+      const pcActor = {
+        isPusat: false,
+        userId: actor.userId,
+        kodeCabang: actorCabang.kode_cabang || actorCabang.nama_cabang || null,
+        namaCabang: actorCabang.nama_cabang || null,
+      };
+      const visibility = canActorViewDakemClaim(danaKematian, pcActor);
+      if (!visibility.allowed) {
+        return NextResponse.json(
+          { error: visibility.reason, code: 'CROSS_BRANCH_FORBIDDEN' },
+          { status: 403 },
+        );
+      }
+      return NextResponse.json({
+        data: sanitizeDakemClaimForActor(danaKematian, pcActor),
+      });
+    }
+
     return NextResponse.json({ data: danaKematian });
   } catch (error) {
     console.error('Error in GET /api/dana-kematian/[id]:', error);
@@ -79,6 +103,22 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // M2: Validasi autentikasi & akses modul paling awal sebelum lookup DB
+    // (mencegah information disclosure via 404/400/409 sebelum 401/403).
+    const actor = await getDakemActorContext();
+    if (!actor.userId) {
+      return NextResponse.json(
+        { error: 'Silakan login terlebih dahulu', code: 'UNAUTHORIZED' },
+        { status: 401 },
+      );
+    }
+    if (!actor.canManagePC && !actor.canVerifyPP) {
+      return NextResponse.json(
+        { error: 'Anda tidak memiliki akses ke modul Dana Kematian', code: 'PERMISSION_DENIED' },
+        { status: 403 },
+      );
+    }
+
     const { id } = await params;
     const body: UpdateDanaKematianInput = await request.json();
 
@@ -87,7 +127,7 @@ export async function PUT(
       .from('dana_kematian')
       .select(`
         id, anggota_id, nama_anggota, cabang_asal_melapor, status_proses, besaran_dana_kematian, keterangan,
-        tanggal_meninggal, status_ahli_waris, data_perubahan,
+        tanggal_meninggal, nama_ahli_waris, status_ahli_waris, data_perubahan,
         claim_status, cabang_pemilik_kode, diklaim_oleh,
         tanggal_lapor_keluarga, cabang_tanggal_awal_terima_berkas, cabang_tanggal_kirim_ke_pusat,
         pusat_tanggal_awal_terima, pusat_tanggal_validasi, pusat_tanggal_selesai,
@@ -109,6 +149,23 @@ export async function PUT(
         { error: 'Dana kematian tidak ditemukan' },
         { status: 404 }
       );
+    }
+
+    // M2: Kepemilikan pengajuan dicek segera setelah lookup (anti akses lintas-cabang)
+    if (actor.isCabangOnly) {
+      const actorCabang = await getActorCabang(actor.userId);
+      const ownership = canEditClaim(existingClaim, {
+        isPusat: false,
+        userId: actor.userId,
+        kodeCabang: actorCabang.kode_cabang || actorCabang.nama_cabang,
+        namaCabang: actorCabang.nama_cabang,
+      });
+      if (!ownership.allowed) {
+        return NextResponse.json(
+          { error: ownership.reason, code: 'PERMISSION_DENIED' },
+          { status: 403 },
+        );
+      }
     }
 
     // undefined = field not sent (skip), '' = clear to null, value = update
@@ -275,39 +332,11 @@ export async function PUT(
     // ─────────────────────────────────────────────────────────────────────
     // AUTHORIZATION & BUSINESS-RULE ENFORCEMENT (backend, anti-bypass API)
     // ─────────────────────────────────────────────────────────────────────
-    const actor = await getDakemActorContext();
-    if (!actor.userId) {
-      return NextResponse.json(
-        { error: 'Silakan login terlebih dahulu', code: 'UNAUTHORIZED' },
-        { status: 401 }
-      );
-    }
-    if (!actor.canManagePC && !actor.canVerifyPP) {
-      return NextResponse.json(
-        { error: 'Anda tidak memiliki akses ke modul Dana Kematian', code: 'PERMISSION_DENIED' },
-        { status: 403 }
-      );
-    }
-
     // 1) Field-level lock: read-only pasca submit ke Pusat untuk Cabang,
     //    bidang ranah Pusat hanya oleh Pusat (lib/server/dakem-enforcement-rules).
     const permissionCheck = validateCabangPatchPermissions(patch, existingClaim, actor);
     if (!permissionCheck.allowed) {
       return NextResponse.json({ error: permissionCheck.message, code: 'PERMISSION_DENIED' }, { status: 403 });
-    }
-
-    // 2) Kepemilikan pengajuan (anti akses lintas-cabang / IDOR): user cabang
-    //    hanya boleh mengubah pengajuan milik cabangnya sendiri.
-    if (actor.isCabangOnly) {
-      const actorCabang = await getActorCabang(actor.userId);
-      const ownership = canEditClaim(existingClaim, {
-        isPusat: false,
-        userId: actor.userId,
-        kodeCabang: actorCabang.kode_cabang || actorCabang.nama_cabang,
-      });
-      if (!ownership.allowed) {
-        return NextResponse.json({ error: ownership.reason, code: 'PERMISSION_DENIED' }, { status: 403 });
-      }
     }
 
     // 3) Urutan tanggal kronologis (lib/utils/dakem-date-order.ts).
@@ -337,13 +366,39 @@ export async function PUT(
       );
     }
 
-    // 4) Gate dokumen wajib saat submit/submit ulang ke Verifikasi Pusat.
-    //    Konfigurasi wajib/opsional dikelola admin pusat (dana_kematian_config).
+    // 4) Gate field inti & dokumen wajib saat submit/submit ulang ke Verifikasi Pusat.
+    //    F-STG-2: draft boleh menyimpan 4 field inti secara parsial, namun wajib
+    //    lengkap sebelum dikirim ke Verifikasi Pusat (`proses_pusat`).
     const finalStatus = (patch['status_proses'] as string | undefined) ?? existingClaim.status_proses;
     if (finalStatus === 'proses_pusat' && existingClaim.status_proses !== 'proses_pusat') {
+      const mergedClaim = { ...existingClaim, ...patch } as Record<string, unknown>;
+      const missingCoreFields: string[] = [];
+      if (!mergedClaim.tanggal_meninggal) missingCoreFields.push('tanggal_meninggal');
+      if (
+        mergedClaim.besaran_dana_kematian === null ||
+        mergedClaim.besaran_dana_kematian === undefined ||
+        Number(mergedClaim.besaran_dana_kematian) <= 0
+      ) {
+        missingCoreFields.push('besaran_dana_kematian');
+      }
+      if (!mergedClaim.nama_ahli_waris || !String(mergedClaim.nama_ahli_waris).trim()) {
+        missingCoreFields.push('nama_ahli_waris');
+      }
+      if (!mergedClaim.status_ahli_waris) missingCoreFields.push('status_ahli_waris');
+
+      if (missingCoreFields.length > 0) {
+        return NextResponse.json(
+          {
+            error: `Lengkapi field wajib berikut sebelum mengirim ke Verifikasi Pusat: ${missingCoreFields.join(', ')}.`,
+            fields: missingCoreFields,
+            code: 'REQUIRED_FIELDS_MISSING',
+          },
+          { status: 400 },
+        );
+      }
+
       const override = await getRequiredDocumentOverride();
-      const mergedClaim = { ...existingClaim, ...patch } as Record<string, any>;
-      if (!isBerkasLengkap(mergedClaim, { statusAhliWaris: mergedClaim.status_ahli_waris }, override)) {
+      if (!isBerkasLengkap(mergedClaim, { statusAhliWaris: mergedClaim.status_ahli_waris as string | undefined }, override)) {
         return NextResponse.json(
           {
             error:
@@ -373,19 +428,31 @@ export async function PUT(
     };
     // ─────────────────────────────────────────────────────────────────────
 
-    // Update dana kematian
+    // Update dana kematian dengan optimistic lock (M2 — cegah race condition status)
     const { data: updatedDanaKematian, error } = await (await getClient(request))
       .from('dana_kematian')
       .update(patch)
       .eq('id', id)
+      .eq('status_proses', existingClaim.status_proses)
+      .is('deleted_at', null)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) {
       console.error('Error updating dana kematian:', error);
       return NextResponse.json(
         { error: 'Failed to update dana kematian', details: error.message },
         { status: 500 }
+      );
+    }
+
+    if (!updatedDanaKematian) {
+      return NextResponse.json(
+        {
+          error: 'Status pengajuan sudah berubah oleh pengguna lain. Muat ulang halaman dan coba lagi.',
+          code: 'CONFLICT',
+        },
+        { status: 409 },
       );
     }
 
@@ -507,9 +574,13 @@ export async function DELETE(
         isPusat: false,
         userId: actor.userId,
         kodeCabang: actorCabang.kode_cabang || actorCabang.nama_cabang,
+        namaCabang: actorCabang.nama_cabang,
       });
       if (!ownership.allowed) {
-        return NextResponse.json({ error: ownership.reason, code: 'PERMISSION_DENIED' }, { status: 403 });
+        return NextResponse.json(
+          { error: ownership.reason, code: 'PERMISSION_DENIED' },
+          { status: 403 },
+        );
       }
     }
 

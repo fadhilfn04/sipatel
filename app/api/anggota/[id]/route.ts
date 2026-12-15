@@ -5,6 +5,7 @@ import { UpdateAnggotaInput } from '@/lib/supabase';
 import { requirePermission, requireAnyPermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
 import {
+  assertAnggotaCabangScope,
   buildAnggotaUpdatePayload,
   isAdminActor,
   recordMutasiIfCabangChanged,
@@ -18,7 +19,7 @@ export async function GET(
 ) {
   try {
     // Check permission - allow access for Keanggotaan, Dana Kematian, or Dana Sosial access
-    await requireAnyPermission([
+    const user = await requireAnyPermission([
       PERMISSIONS.VIEW_KEANGGOTAAN,
       PERMISSIONS.ACCESS_DANA_KEMATIAN,
       PERMISSIONS.ACCESS_DANA_SOCIAL,
@@ -46,6 +47,9 @@ export async function GET(
         { status: 404 }
       );
     }
+
+    const scope = await assertAnggotaCabangScope(user, anggota);
+    if (!scope.allowed) return scope.error;
 
     return NextResponse.json({ data: anggota });
   } catch (error: any) {
@@ -97,6 +101,9 @@ export async function PUT(
         { status: 404 }
       );
     }
+
+    const scope = await assertAnggotaCabangScope(user, existingAnggota);
+    if (!scope.allowed) return scope.error;
 
     // Check for duplicate NIK (if changed)
     if (body.nik) {
@@ -223,6 +230,9 @@ export async function DELETE(
         { status: 404 }
       );
     }
+
+    const scope = await assertAnggotaCabangScope(user, existingAnggota);
+    if (!scope.allowed) return scope.error;
 
     // ── Approval penghapusan: non-admin mengajukan usulan hapus ──────
     // Admin (penyetuju) dapat langsung melakukan soft delete.

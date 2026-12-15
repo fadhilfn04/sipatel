@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -461,7 +462,7 @@ function PenggantianRekeningContent() {
                     Dokumen Pendukung
                   </p>
                   <a
-                    href={values.dokumen_pendukung}
+                    href={signedFileUrl(values.dokumen_pendukung)}
                     target="_blank"
                     rel="noreferrer"
                     className="font-medium text-primary underline underline-offset-2"

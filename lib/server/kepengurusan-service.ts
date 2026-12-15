@@ -410,8 +410,8 @@ export async function applyKepengurusanApproval(params: {
     closedIds.push(row.id);
   }
 
-  // 2. Tandai pengajuan disetujui.
-  const { error: approveError } = await client
+  // 2. Tandai pengajuan disetujui dengan optimistic lock (status harus masih 'diverifikasi_pc').
+  const { data: approvedRows, error: approveError } = await client
     .from('anggota_kepengurusan')
     .update({
       status: 'disetujui_pp',
@@ -420,11 +420,21 @@ export async function applyKepengurusanApproval(params: {
       alasan_keputusan: params.catatanKeputusan ?? null,
       updated_at: now,
     })
-    .eq('id', params.id);
+    .eq('id', params.id)
+    .eq('status', 'diverifikasi_pc')
+    .select('id');
 
   if (approveError) {
     await reopenJabatan(closedIds, client);
     return { ok: false, error: approveError.message, code: approveError.code };
+  }
+  if (!approvedRows || approvedRows.length === 0) {
+    await reopenJabatan(closedIds, client);
+    return {
+      ok: false,
+      error: 'Status pengajuan sudah berubah oleh pengguna lain. Muat ulang halaman dan coba lagi.',
+      code: 'CONFLICT',
+    };
   }
 
   // 3. Sinkronkan posisi anggota.

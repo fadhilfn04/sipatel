@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
+import { guardPermissions } from '@/lib/api-guard';
 import { isUnique } from '@/lib/db';
 import { prisma } from '@/lib/prisma';
+import { PERMISSIONS } from '@/lib/rbac';
 import { systemLog } from '@/services/system-log';
 import {
   RoleSchema,
   RoleSchemaType,
 } from '@/app/(protected)/user-management/roles/forms/role-schema';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 
 // GET: Fetch all roles with permissions
 export async function GET(request: Request) {
@@ -22,15 +22,11 @@ export async function GET(request: Request) {
   const skip = (page - 1) * limit;
 
   try {
-    // Validate user session
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_ROLES],
+      'Anda tidak memiliki akses untuk melihat daftar role',
+    );
+    if (guard.error) return guard.error;
 
     // Count total records matching the filter
     const total = await prisma.userRole.count({
@@ -108,15 +104,13 @@ export async function GET(request: Request) {
 // POST: Add a new role
 export async function POST(request: NextRequest) {
   try {
-    // Validate user session
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_ROLES],
+      'Anda tidak memiliki akses untuk menambah role',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const clientIp = getClientIP(request);
     const body = await request.json();
@@ -171,7 +165,7 @@ export async function POST(request: NextRequest) {
         await systemLog(
           {
             event: 'create',
-            userId: session.user.id,
+            userId: actor.id,
             entityId: newRole.id,
             entityType: 'user.role',
             description: 'User role added.',

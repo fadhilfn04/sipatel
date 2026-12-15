@@ -1,31 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
+import { guardPermissions } from '@/lib/api-guard';
 import { isUnique } from '@/lib/db';
 import { prisma } from '@/lib/prisma';
+import { PERMISSIONS, ROLES } from '@/lib/rbac';
 import { systemLog } from '@/services/system-log';
 import {
   RoleSchema,
   RoleSchemaType,
 } from '@/app/(protected)/user-management/roles/forms/role-schema';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 import { UserRolePermission } from '@/app/models/user';
 
 // GET: Fetch a specific role by ID, including permissions
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_ROLES],
+      'Anda tidak memiliki akses untuk melihat detail role',
+    );
+    if (guard.error) return guard.error;
 
     const role = await prisma.userRole.findUnique({
       where: { id: (await params).id },
@@ -62,14 +59,13 @@ export async function PUT(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_ROLES],
+      'Anda tidak memiliki akses untuk mengubah role',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     // Await the params to resolve correctly
     const { params } = context;
@@ -102,6 +98,20 @@ export async function PUT(
 
     const { name, slug, description, permissions }: RoleSchemaType =
       parsedData.data;
+
+    // Lindungi slug role administrator agar tidak bisa diubah/dirusak
+    if (
+      existingCategory.slug === ROLES.ADMINISTRATOR &&
+      slug !== ROLES.ADMINISTRATOR
+    ) {
+      return NextResponse.json(
+        {
+          error: 'Slug role administrator tidak dapat diubah.',
+          message: 'Slug role administrator tidak dapat diubah.',
+        },
+        { status: 403 },
+      );
+    }
 
     // Snapshot izin lama untuk audit old/new (migration 036).
     const oldPermissions = await prisma.userRolePermission.findMany({
@@ -146,7 +156,7 @@ export async function PUT(
         await systemLog(
           {
             event: 'update',
-            userId: session.user.id,
+            userId: actor.id,
             entityId: id,
             entityType: 'user.role',
             description: 'User role updated.',
@@ -186,14 +196,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_ROLES],
+      'Anda tidak memiliki akses untuk menghapus role',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const clientIp = getClientIP(request);
     const { id } = await params;
@@ -259,7 +268,7 @@ export async function DELETE(
       await systemLog(
         {
           event: 'delete',
-          userId: session.user.id,
+          userId: actor.id,
           entityId: id,
           entityType: 'user.role',
           description: 'User role deleted.',

@@ -1,22 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
+import { guardPermissions } from '@/lib/api-guard';
 import { prisma } from '@/lib/prisma';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
+import { PERMISSIONS } from '@/lib/rbac';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const query = searchParams.get('query') || ''; // Extract search query
 
   try {
-    // Validate user session
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const guard = await guardPermissions(
+      [
+        PERMISSIONS.MANAGE_USERS,
+        PERMISSIONS.ACCESS_USER_MANAGEMENT,
+        PERMISSIONS.AUDIT_TRAIL_VIEW,
+      ],
+      'Anda tidak memiliki akses untuk melihat daftar pengguna',
+    );
+    if (guard.error) return guard.error;
 
     // Fetch users
     const users = await prisma.user.findMany({

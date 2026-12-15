@@ -1,7 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-storage';
-import { requirePermission, unauthorizedResponse } from '@/lib/rbac-server';
+import {
+  notAuthenticatedResponse,
+  requirePermission,
+  unauthorizedResponse,
+} from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
+import {
+  assertAnggotaCabangScope,
+  isPusatOrAdminUser,
+} from '@/lib/server/anggota-service';
 
 interface RelationshipSuggestion {
   suggested_member: any;
@@ -15,13 +23,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  // Check permission
-  const user = await requirePermission(PERMISSIONS.VIEW_KEANGGOTAAN);
-  if (!user) {
-    return unauthorizedResponse();
-  }
-
   try {
+    const user = await requirePermission(PERMISSIONS.VIEW_KEANGGOTAAN);
     const { id } = await params;
 
     // S1: baca data bisnis memakai service-role client (authorization di atas).
@@ -47,13 +50,21 @@ export async function GET(
       );
     }
 
-    // Fetch potential related members (same cabang, similar address, etc.)
-    const { data: potentialMatches } = await supabaseAdmin
+    const scope = await assertAnggotaCabangScope(user, targetMember);
+    if (!scope.allowed) return scope.error;
+
+    // Fetch potential related members (scoped ke cabang target untuk user cabang)
+    let matchQuery = supabaseAdmin
       .from('anggota')
       .select('*')
       .neq('id', id) // Exclude the member themselves
-      .is('deleted_at', null)
-      .limit(100); // Get a reasonable sample
+      .is('deleted_at', null);
+
+    if (!isPusatOrAdminUser(user) && targetMember.nama_cabang) {
+      matchQuery = matchQuery.eq('nama_cabang', targetMember.nama_cabang);
+    }
+
+    const { data: potentialMatches } = await matchQuery.limit(100);
 
     if (!potentialMatches || potentialMatches.length === 0) {
       return NextResponse.json({ suggestions: [] });
@@ -77,11 +88,16 @@ export async function GET(
       total_suggestions: suggestions.length,
     });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Terjadi kesalahan pada server';
+    if (message === 'UNAUTHORIZED') return notAuthenticatedResponse();
+    if (message === 'FORBIDDEN') {
+      return unauthorizedResponse('Anda tidak memiliki akses ke rekomendasi relasi anggota');
+    }
     console.error('Error in GET /api/anggota/[id]/recommendations:', error);
     return NextResponse.json(
-      { error: 'Terjadi kesalahan pada server', details: error.message },
-      { status: 500 }
+      { error: 'Terjadi kesalahan pada server', details: message },
+      { status: 500 },
     );
   }
 }

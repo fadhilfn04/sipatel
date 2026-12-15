@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
-import { CreateDanaKematianInput, DanaKematianFilter } from '@/lib/supabase';
-import { supabaseAdmin } from '@/lib/supabase-storage';
+import { CreateDanaKematianInput } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
 import { notifyDanaKematianCreated } from '@/lib/server/create-notification';
+import {
+  buildSanitizedDakemCreatePayload,
+  validateInitialDakemStatus,
+} from '@/lib/server/dakem-create-payload';
+import {
+  buildPcClaimVisibilityFilter,
+  canActorViewDakemClaim,
+  sanitizeDakemClaimForActor,
+} from '@/lib/server/dakem-visibility';
 import {
   getDeathClaimPeriodExceededMessage,
   isDeathClaimWithinPeriod,
@@ -50,6 +58,26 @@ export async function GET(request: NextRequest) {
         ascending: orderDirection === 'asc',
       })
       .is('deleted_at', null);
+
+    // M5: Scoping baca untuk user PC — hanya klaim milik cabangnya sendiri
+    // atau klaim berstatus 'tersedia' (belum diklaim).
+    let pcActorContext: {
+      isPusat: boolean;
+      userId: string;
+      kodeCabang: string | null;
+      namaCabang: string | null;
+    } | null = null;
+
+    if (actor.isCabangOnly) {
+      const actorCabang = await getActorCabang(actor.userId);
+      pcActorContext = {
+        isPusat: false,
+        userId: actor.userId,
+        kodeCabang: actorCabang.kode_cabang || actorCabang.nama_cabang || null,
+        namaCabang: actorCabang.nama_cabang || null,
+      };
+      query = query.or(buildPcClaimVisibilityFilter(actorCabang));
+    }
 
     // Search
     if (search) {
@@ -99,8 +127,15 @@ export async function GET(request: NextRequest) {
 
     const totalPages = Math.ceil((count || 0) / limit);
 
+    // Defense-in-depth + masking PII ahli waris untuk klaim 'tersedia' pada PC (M5)
+    const responseData = pcActorContext
+      ? (danaKematian || [])
+          .filter((row) => canActorViewDakemClaim(row, pcActorContext!).allowed)
+          .map((row) => sanitizeDakemClaimForActor(row, pcActorContext!))
+      : (danaKematian || []);
+
     return NextResponse.json({
-      data: danaKematian || [],
+      data: responseData,
       pagination: {
         total: count || 0,
         page,
@@ -146,9 +181,20 @@ export async function POST(request: NextRequest) {
     const kodeCabangPengaju = actorCabang.kode_cabang || null;
     const cabangPengaju = body.cabang_asal_melapor || actorCabang.nama_cabang || '';
 
+    // Validasi status awal (C4): hanya 'draft' atau 'proses_pusat' yang diizinkan
+    // saat membuat pengajuan baru — mencegah bypass workflow & verifikasi PP.
+    const statusCheck = validateInitialDakemStatus(body.status_proses);
+    if (!statusCheck.valid) {
+      return NextResponse.json(
+        { error: statusCheck.error, code: 'INVALID_INITIAL_STATUS' },
+        { status: 400 },
+      );
+    }
+    const initialStatus = statusCheck.status;
+
     // Drafts (on going process) only require the identity fields; full
     // validation applies when the berkas is submitted for verification.
-    const isDraft = body.status_proses === 'draft';
+    const isDraft = initialStatus === 'draft';
     const requiredFields = isDraft
       ? [
           'nama_anggota',
@@ -210,12 +256,12 @@ export async function POST(request: NextRequest) {
 
     // Gate dokumen wajib saat langsung submit "Berkas Lengkap" ke Verifikasi
     // Pusat. Konfigurasi wajib/opsional dikelola admin pusat.
-    if (body.status_proses === 'proses_pusat') {
+    if (initialStatus === 'proses_pusat') {
       const override = await getRequiredDocumentOverride();
       const claimForCheck = {
         ...body,
         document_metadata: body.document_metadata || {},
-      } as Record<string, any>;
+      } as Record<string, unknown>;
       if (!isBerkasLengkap(claimForCheck, { statusAhliWaris: body.status_ahli_waris }, override)) {
         return NextResponse.json(
           {
@@ -256,53 +302,25 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Create dana kematian
+    // Create dana kematian dengan allowlist field eksplisit (C4 — tanpa spread `...body`).
     const sessionForActor = await getServerSession(authOptions);
     const nowIso = new Date().toISOString();
-    // HOTFIX (Fase 1 — NEW-1): buang field legacy `kode_cabang` dari payload
-    // (kolom tidak ada di DB → INSERT gagal 42703). Kode cabang pengaju tetap
-    // tersimpan di `cabang_pemilik_kode`.
-    const insertBody: Record<string, unknown> = { ...(body as unknown as Record<string, unknown>) };
-    delete insertBody.kode_cabang;
+    const sanitizedInsertPayload = buildSanitizedDakemCreatePayload(
+      body as unknown as Record<string, unknown>,
+      {
+        statusProses: initialStatus,
+        cabangPengaju: cabangPengaju || body.cabang_asal_melapor,
+        kodeCabangPengaju,
+        actorUserId: actor.userId,
+        actorRole: actor.canVerifyPP ? 'pusat' : 'cabang',
+        actorNama: sessionForActor?.user?.name || 'Sistem',
+        nowIso,
+      },
+    );
+
     const { data: newDanaKematian, error } = await (await getClient(request))
       .from('dana_kematian')
-      .insert([{
-        ...insertBody,
-        cabang_asal_melapor: cabangPengaju || body.cabang_asal_melapor,
-        penyebab_meninggal: body.penyebab_meninggal || null,
-        tanggal_lapor_keluarga: body.tanggal_lapor_keluarga || null,
-        cabang_nama_pelapor: body.cabang_nama_pelapor || null,
-        cabang_nik_pelapor: body.cabang_nik_pelapor || null,
-        cabang_tanggal_awal_terima_berkas: body.cabang_tanggal_awal_terima_berkas || null,
-        cabang_tanggal_kirim_ke_pusat: body.cabang_tanggal_kirim_ke_pusat || null,
-        pusat_tanggal_awal_terima: body.pusat_tanggal_awal_terima || null,
-        pusat_tanggal_validasi: body.pusat_tanggal_validasi || null,
-        pusat_tanggal_selesai: body.pusat_tanggal_selesai || null,
-        cabang_tanggal_serah_ke_ahli_waris: body.cabang_tanggal_serah_ke_ahli_waris || null,
-        cabang_tanggal_lapor_ke_pusat: body.cabang_tanggal_lapor_ke_pusat || null,
-        file_sk_pensiun: body.file_sk_pensiun || null,
-        file_surat_kematian: body.file_surat_kematian || null,
-        file_surat_pernyataan_ahli_waris: body.file_surat_pernyataan_ahli_waris || null,
-        file_kartu_keluarga: body.file_kartu_keluarga || null,
-        file_e_ktp: body.file_e_ktp || null,
-        file_surat_nikah: body.file_surat_nikah || null,
-        status_proses: body.status_proses || 'draft',
-        keterangan: body.keterangan || null,
-        // Penugasan: pengajuan baru otomatis diklaim oleh cabang pembuatnya.
-        claim_status: 'diklaim',
-        cabang_pemilik_kode: kodeCabangPengaju,
-        diklaim_oleh: actor.userId,
-        diklaim_pada: nowIso,
-        // Waktu-0: pelaporan awal (untuk pengukuran waktu proses).
-        waktu_0: body.waktu_0 || nowIso,
-        data_perubahan: {
-          actor_id: actor.userId,
-          actor_role: actor.canVerifyPP ? 'pusat' : 'cabang',
-          actor_nama: sessionForActor?.user?.name || 'Sistem',
-          actor_cabang: cabangPengaju || null,
-          catatan: 'Pembuatan pengajuan baru'
-        }
-      }])
+      .insert([sanitizedInsertPayload])
       .select()
       .single();
 

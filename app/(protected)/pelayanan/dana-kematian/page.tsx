@@ -420,12 +420,12 @@ export default function DanaKematianPage() {
         id: 'penugasan',
         header: 'PENUGASAN',
         cell: ({ row }) => {
-          const claim = row.original as any;
+          const claim = row.original;
           const badge = getClaimBadge(
             {
               claim_status: claim.claim_status,
               cabang_pemilik_kode: claim.cabang_pemilik_kode,
-              kode_cabang: claim.kode_cabang,
+              cabang_asal_melapor: claim.cabang_asal_melapor,
               status_proses: claim.status_proses,
             },
             { isPusat: canVerifyPP, userId: myUserId, kodeCabang: myCabangKode },
@@ -448,7 +448,7 @@ export default function DanaKematianPage() {
         header: 'AKSI',
         cell: ({ row }) => {
           const status = row.original.status_proses;
-          const claim = row.original as any;
+          const claim = row.original;
           const cancelable = isCancelable(status);
           const actorContext = { isPusat: canVerifyPP, userId: myUserId, kodeCabang: myCabangKode };
           // Edit/batal hanya untuk cabang pemilik pengajuan (atau Pusat).
@@ -459,7 +459,7 @@ export default function DanaKematianPage() {
                 {
                   claim_status: claim.claim_status,
                   cabang_pemilik_kode: claim.cabang_pemilik_kode,
-                  kode_cabang: claim.kode_cabang,
+                  cabang_asal_melapor: claim.cabang_asal_melapor,
                   status_proses: status,
                 },
                 actorContext,
@@ -472,7 +472,7 @@ export default function DanaKematianPage() {
               {
                 claim_status: claim.claim_status,
                 cabang_pemilik_kode: claim.cabang_pemilik_kode,
-                kode_cabang: claim.kode_cabang,
+                cabang_asal_melapor: claim.cabang_asal_melapor,
                 status_proses: status,
               },
               actorContext,

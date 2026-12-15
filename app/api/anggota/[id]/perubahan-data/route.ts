@@ -10,7 +10,10 @@ import {
   requirePermission,
   unauthorizedResponse,
 } from '@/lib/rbac-server';
-import { isAdminActor } from '@/lib/server/anggota-service';
+import {
+  assertAnggotaCabangScope,
+  isAdminActor,
+} from '@/lib/server/anggota-service';
 import { getActorClient } from '@/lib/supabase-actor';
 
 /**
@@ -69,6 +72,9 @@ export async function POST(
         { status: 404 },
       );
     }
+
+    const scope = await assertAnggotaCabangScope(user, existing);
+    if (!scope.allowed) return scope.error;
 
     // Diff — hanya field yang benar-benar berubah yang diproses.
     const perubahan = computeFieldDiff(existing, changes, Object.keys(changes));

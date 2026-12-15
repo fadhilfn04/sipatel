@@ -1,26 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
+import { guardPermissions } from '@/lib/api-guard';
 import { prisma } from '@/lib/prisma';
+import { PERMISSIONS } from '@/lib/rbac';
+import { SAFE_USER_SELECT } from '@/lib/server/user-management-guard';
 import { systemLog } from '@/services/system-log';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    // Validate user session
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_USERS],
+      'Anda tidak memiliki akses untuk memulihkan pengguna',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
-
+    const actor = guard.user;
     const clientIp = getClientIP(request);
     const { id } = await params;
 
@@ -33,16 +31,17 @@ export async function PATCH(
 
     // Use a transaction to insert multiple records atomically
     const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const user = await prisma.user.update({
+      const user = await tx.user.update({
         where: { id, isProtected: false },
         data: { isTrashed: false },
+        select: SAFE_USER_SELECT,
       });
 
       // Log the event
       await systemLog(
         {
           event: 'restore',
-          userId: session.user.id,
+          userId: actor.id,
           entityId: user.id,
           entityType: 'user',
           description: 'User restored.',

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   canClaimClaim,
   canEditClaim,
+  canReassignClaim,
   canReleaseClaim,
   getClaimBadge,
   resolveEffectiveOwnerKode,
@@ -75,4 +76,16 @@ test('getClaimBadge sesuai konteks aktor', () => {
     getClaimBadge({ claim_status: 'tersedia', status_proses: 'draft' }, CABANG_A),
     'tersedia',
   );
+});
+
+test('canReassignClaim: Pusat dapat mengalihkan pengajuan yang sudah diklaim maupun tersedia, kecuali status terminal', () => {
+  const claimed = { claim_status: 'diklaim', cabang_pemilik_kode: 'KC-01', status_proses: 'draft' };
+  const available = { claim_status: 'tersedia', cabang_pemilik_kode: null, status_proses: 'draft' };
+  const terminal = { claim_status: 'diklaim', cabang_pemilik_kode: 'KC-01', status_proses: 'selesai' };
+
+  assert.equal(canReassignClaim(claimed, PUSAT, 'KC-02').allowed, true);
+  assert.equal(canReassignClaim(available, PUSAT, 'KC-02').allowed, true);
+  assert.equal(canReassignClaim(claimed, CABANG_A, 'KC-02').allowed, false);
+  assert.equal(canReassignClaim(claimed, PUSAT, '').allowed, false);
+  assert.equal(canReassignClaim(terminal, PUSAT, 'KC-02').allowed, false);
 });

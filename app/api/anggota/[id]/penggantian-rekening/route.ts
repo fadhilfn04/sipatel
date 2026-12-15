@@ -13,6 +13,7 @@ import {
 } from '@/lib/rbac-server';
 import { applyPenggantianRekening } from '@/lib/server/anggota-rekening-service';
 import {
+  assertAnggotaCabangScope,
   hasActiveDakemTransactions,
   isAdminActor,
 } from '@/lib/server/anggota-service';
@@ -33,7 +34,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requirePermission(PERMISSIONS.MANAGE_KEANGGOTAAN);
+    const user = await requirePermission(PERMISSIONS.MANAGE_KEANGGOTAAN);
 
     // S1: baca data bisnis memakai service-role client (authorization di atas).
     if (!supabaseAdmin) {
@@ -48,7 +49,7 @@ export async function GET(
     const { data: member, error } = await supabaseAdmin
       .from('anggota')
       .select(
-        'id, nik, nama_anggota, nama_cabang, nama_bank, norek_bank, nama_pemilik_rekening',
+        'id, nik, nama_anggota, kode_cabang, nama_cabang, nama_bank, norek_bank, nama_pemilik_rekening',
       )
       .eq('id', id)
       .is('deleted_at', null)
@@ -60,6 +61,9 @@ export async function GET(
         { status: 404 },
       );
     }
+
+    const scope = await assertAnggotaCabangScope(user, member);
+    if (!scope.allowed) return scope.error;
 
     const { data: riwayat, error: riwayatError } = await supabaseAdmin
       .from('anggota_rekening')
@@ -163,6 +167,9 @@ export async function POST(
         { status: 404 },
       );
     }
+
+    const scope = await assertAnggotaCabangScope(user, existing);
+    if (!scope.allowed) return scope.error;
 
     // Tidak ada perubahan rekening yang berarti.
     if (

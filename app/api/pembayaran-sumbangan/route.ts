@@ -1,15 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, CreatePembayaranSumbanganInput } from '@/lib/supabase';
+import type { CreatePembayaranSumbanganInput } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
+import { guardPermissions } from '@/lib/api-guard';
 import { requirePermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
 
 // GET /api/pembayaran-sumbangan - Get all payments with filtering and pagination
 export async function GET(request: NextRequest) {
-  // Check permission
-  await requirePermission(PERMISSIONS.VIEW_IURAN);
-
   try {
+    const guard = await guardPermissions(
+      [PERMISSIONS.VIEW_IURAN, PERMISSIONS.MANAGE_IURAN, PERMISSIONS.ACCESS_KEUANGAN],
+      'Anda tidak memiliki akses untuk melihat data iuran',
+    );
+    if (guard.error) return guard.error;
+
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
     const status_pembayaran = searchParams.get('status_pembayaran') || 'all';
@@ -20,7 +32,7 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '10');
     const offset = (page - 1) * limit;
 
-    let query = supabase
+    let query = supabaseAdmin
       .from('pembayaran_sumbangan')
       .select('*', { count: 'exact' })
       .is('deleted_at', null);

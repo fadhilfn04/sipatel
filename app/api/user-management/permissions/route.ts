@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
+import { guardPermissions } from '@/lib/api-guard';
 import { isUnique } from '@/lib/db';
 import { prisma } from '@/lib/prisma';
+import { PERMISSIONS } from '@/lib/rbac';
 import { systemLog } from '@/services/system-log';
 import {
   PermissionSchema,
   PermissionSchemaType,
 } from '@/app/(protected)/user-management/permissions/forms/permission-schema';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 
 // GET: Fetch all permissions
 export async function GET(request: Request) {
@@ -22,14 +22,11 @@ export async function GET(request: Request) {
   const skip = (page - 1) * limit;
 
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_PERMISSIONS],
+      'Anda tidak memiliki akses untuk melihat daftar hak akses',
+    );
+    if (guard.error) return guard.error;
 
     // Count total records matching the filter
     const total = await prisma.userPermission.count({
@@ -99,14 +96,13 @@ export async function GET(request: Request) {
 // POST: Add a new permission
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_PERMISSIONS],
+      'Anda tidak memiliki akses untuk menambah hak akses',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const clientIp = getClientIP(request);
     const body = await request.json();
@@ -137,7 +133,7 @@ export async function POST(request: NextRequest) {
     // Log the event
     await systemLog({
       event: 'create',
-      userId: session.user.id,
+      userId: actor.id,
       entityId: newPermission.id,
       entityType: 'user.permission',
       description: 'User permission added.',

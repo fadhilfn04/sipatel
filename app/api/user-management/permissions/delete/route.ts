@@ -1,21 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
-import { prisma } from '@/lib/prisma'; // Adjust the import based on your Prisma setup
+import { guardPermissions } from '@/lib/api-guard';
+import { prisma } from '@/lib/prisma';
+import { PERMISSIONS } from '@/lib/rbac';
 import { systemLog } from '@/services/system-log';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 
 export async function DELETE(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_PERMISSIONS],
+      'Anda tidak memiliki akses untuk menghapus hak akses',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const clientIp = getClientIP(request);
     const body = await request.json();
@@ -55,7 +54,7 @@ export async function DELETE(request: NextRequest) {
       await systemLog(
         {
           event: 'delete',
-          userId: session.user.id,
+          userId: actor.id,
           entityId: permissionIds.join(', '),
           entityType: 'user.permissions',
           description: 'User permissions deleted.',

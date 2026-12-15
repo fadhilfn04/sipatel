@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -302,7 +303,7 @@ export function DocumentValidationSystem({
                 <div className="flex items-center gap-1 shrink-0">
                   {isValidUrl(fileUrl) && (
                     <a
-                      href={fileUrl!}
+                      href={signedFileUrl(fileUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       title="Lihat dokumen"

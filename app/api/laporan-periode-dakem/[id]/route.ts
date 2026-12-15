@@ -1,32 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
-
-function getClient() {
-  if (!supabaseAdmin) throw new Error('Supabase admin client not configured.');
-  return supabaseAdmin;
-}
+import { getActorClient } from '@/lib/supabase-actor';
 
 // PUT /api/laporan-periode-dakem/[id] - Update (upload file, add catatan)
 export async function PUT(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const guard = await guardPermissions(
-      [PERMISSIONS.MANAGE_LAPORAN],
+      [PERMISSIONS.MANAGE_LAPORAN, PERMISSIONS.MANAGE_DANA_KEMATIAN, PERMISSIONS.DAKEM_MANAGE_PC, PERMISSIONS.DAKEM_VERIFY_PP],
       'Anda tidak memiliki akses untuk mengubah laporan periode',
     );
     if (guard.error) return guard.error;
+
     const { id } = await params;
     const body = await request.json();
+    const client = await getActorClient({ request });
 
-    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    const patch: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
     if (body.file_laporan !== undefined) patch['file_laporan'] = body.file_laporan;
     if (body.catatan !== undefined) patch['catatan'] = body.catatan;
 
-    const { data, error } = await getClient()
+    const { data, error } = await client
       .from('laporan_periode_dakem')
       .update(patch)
       .eq('id', id)
@@ -38,24 +37,30 @@ export async function PUT(
     }
 
     return NextResponse.json({ data });
-  } catch (err) {
-    return NextResponse.json({ error: 'Terjadi kesalahan pada server' }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { error: 'Terjadi kesalahan pada server' },
+      { status: 500 },
+    );
   }
 }
 
 // DELETE /api/laporan-periode-dakem/[id]
 export async function DELETE(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const guard = await guardPermissions(
-      [PERMISSIONS.MANAGE_LAPORAN],
+      [PERMISSIONS.MANAGE_LAPORAN, PERMISSIONS.MANAGE_DANA_KEMATIAN, PERMISSIONS.DAKEM_MANAGE_PC, PERMISSIONS.DAKEM_VERIFY_PP],
       'Anda tidak memiliki akses untuk menghapus laporan periode',
     );
     if (guard.error) return guard.error;
+
     const { id } = await params;
-    const { error } = await getClient()
+    const client = await getActorClient({ request });
+
+    const { error } = await client
       .from('laporan_periode_dakem')
       .delete()
       .eq('id', id);
@@ -65,7 +70,10 @@ export async function DELETE(
     }
 
     return NextResponse.json({ message: 'Laporan berhasil dihapus' });
-  } catch (err) {
-    return NextResponse.json({ error: 'Terjadi kesalahan pada server' }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { error: 'Terjadi kesalahan pada server' },
+      { status: 500 },
+    );
   }
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, CreateArusKasInput } from '@/lib/supabase';
+import type { CreateArusKasInput } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
 
@@ -13,6 +14,12 @@ export async function GET(request: NextRequest) {
       PERMISSIONS.VIEW_IURAN,
     ], 'Anda tidak memiliki akses ke modul Keuangan');
     if (guard.error) return guard.error;
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
     const searchParams = request.nextUrl.searchParams;
     const search = searchParams.get('search') || '';
     const jenis = searchParams.get('jenis_transaksi') || '';
@@ -23,7 +30,7 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '10');
     const offset = (page - 1) * limit;
 
-    let query = supabase
+    let query = supabaseAdmin
       .from('arus_kas')
       .select('*', { count: 'exact' })
       .is('deleted_at', null);

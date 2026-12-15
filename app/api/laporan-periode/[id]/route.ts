@@ -1,16 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, UpdateLaporanPeriodeInput } from '@/lib/supabase';
+import type { UpdateLaporanPeriodeInput } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
+import { guardPermissions } from '@/lib/api-guard';
+import { PERMISSIONS } from '@/lib/rbac';
 import { getCurrentUser } from '@/lib/rbac-server';
 
 // GET /api/laporan-periode/[id] - Get single period report by ID
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const guard = await guardPermissions(
+      [PERMISSIONS.ACCESS_KEUANGAN, PERMISSIONS.MANAGE_LAPORAN],
+      'Anda tidak memiliki akses ke laporan periode',
+    );
+    if (guard.error) return guard.error;
+
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const { id } = await params;
-    const { data: laporan, error } = await supabase
+    const { data: laporan, error } = await supabaseAdmin
       .from('laporan_periode')
       .select('*')
       .eq('id', id)

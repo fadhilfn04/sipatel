@@ -6,6 +6,7 @@ import {
   unauthorizedResponse,
 } from '@/lib/rbac-server';
 import { KEPENGURUSAN_VIEW_PERMISSIONS } from '@/lib/rbac';
+import { assertAnggotaIdCabangScope } from '@/lib/server/anggota-service';
 import { KEPENGURUSAN_WITH_ANGGOTA_SELECT } from '@/lib/server/kepengurusan-service';
 
 function getClient() {
@@ -26,9 +27,12 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireAnyPermission([...KEPENGURUSAN_VIEW_PERMISSIONS]);
+    const user = await requireAnyPermission([...KEPENGURUSAN_VIEW_PERMISSIONS]);
 
     const { id } = await context.params;
+    const scope = await assertAnggotaIdCabangScope(user, id);
+    if (!scope.allowed) return scope.error;
+
     const client = getClient();
 
     const { data, error } = await client

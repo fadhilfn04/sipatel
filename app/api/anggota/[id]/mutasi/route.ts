@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-storage';
 import { requirePermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
+import { assertAnggotaIdCabangScope } from '@/lib/server/anggota-service';
 
 /**
  * GET /api/anggota/[id]/mutasi — riwayat mutasi anggota antar-cabang.
@@ -13,7 +14,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requirePermission(PERMISSIONS.HISTORY_ANGGOTA_VIEW);
+    const user = await requirePermission(PERMISSIONS.HISTORY_ANGGOTA_VIEW);
 
     // S1: baca data bisnis memakai service-role client (authorization di atas).
     if (!supabaseAdmin) {
@@ -24,6 +25,8 @@ export async function GET(
     }
 
     const { id } = await params;
+    const scope = await assertAnggotaIdCabangScope(user, id);
+    if (!scope.allowed) return scope.error;
     const { searchParams } = new URL(request.url);
     const limit = Math.min(parseInt(searchParams.get('limit') || '50'), 200);
 

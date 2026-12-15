@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 import {
   Toolbar,
   ToolbarActions,
@@ -597,7 +598,7 @@ export default function LaporanPeriodePage() {
                                           asChild
                                         >
                                           <a
-                                            href={report.file_laporan}
+                                            href={signedFileUrl(report.file_laporan)}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                           >

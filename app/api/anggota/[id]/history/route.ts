@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-storage';
-import { requirePermission, unauthorizedResponse } from '@/lib/rbac-server';
+import {
+  notAuthenticatedResponse,
+  requirePermission,
+  unauthorizedResponse,
+} from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
+import { assertAnggotaIdCabangScope } from '@/lib/server/anggota-service';
 
 /**
  * GET /api/anggota/[id]/history
@@ -18,13 +23,13 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await requirePermission(PERMISSIONS.HISTORY_ANGGOTA_VIEW);
-  if (!user) {
-    return unauthorizedResponse();
-  }
-
   try {
+    const user = await requirePermission(PERMISSIONS.HISTORY_ANGGOTA_VIEW);
     const { id } = await params;
+
+    const scope = await assertAnggotaIdCabangScope(user, id);
+    if (!scope.allowed) return scope.error;
+
     const { searchParams } = new URL(request.url);
     const limit = parseInt(searchParams.get('limit') || '50');
     const offset = parseInt(searchParams.get('offset') || '0');
@@ -115,11 +120,16 @@ export async function GET(
         offset,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Terjadi kesalahan pada server';
+    if (message === 'UNAUTHORIZED') return notAuthenticatedResponse();
+    if (message === 'FORBIDDEN') {
+      return unauthorizedResponse('Anda tidak memiliki akses ke history anggota');
+    }
     console.error('Error in GET /api/anggota/[id]/history:', error);
     return NextResponse.json(
-      { error: 'Terjadi kesalahan pada server', details: error.message },
-      { status: 500 }
+      { error: 'Terjadi kesalahan pada server', details: message },
+      { status: 500 },
     );
   }
 }

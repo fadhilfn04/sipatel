@@ -1,30 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { getServerSession } from 'next-auth/next';
 import { getClientIP } from '@/lib/api';
+import { guardPermissions } from '@/lib/api-guard';
 import { isUnique } from '@/lib/db';
 import { prisma } from '@/lib/prisma';
+import { PERMISSIONS } from '@/lib/rbac';
 import { systemLog } from '@/services/system-log';
 import {
   PermissionSchema,
   PermissionSchemaType,
 } from '@/app/(protected)/user-management/permissions/forms/permission-schema';
-import authOptions from '@/app/api/auth/[...nextauth]/auth-options';
 
 // GET: Fetch a specific permission by ID
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_PERMISSIONS],
+      'Anda tidak memiliki akses untuk melihat detail hak akses',
+    );
+    if (guard.error) return guard.error;
 
     const { id } = await params;
 
@@ -54,14 +51,13 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_PERMISSIONS],
+      'Anda tidak memiliki akses untuk mengubah hak akses',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const { id } = await params;
     const clientIp = getClientIP(request);
@@ -112,7 +108,7 @@ export async function PUT(
     // Log the event
     await systemLog({
       event: 'update',
-      userId: session.user.id,
+      userId: actor.id,
       entityId: id,
       entityType: 'user.permission',
       description: 'User permission updated.',
@@ -143,14 +139,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const guard = await guardPermissions(
+      [PERMISSIONS.MANAGE_PERMISSIONS],
+      'Anda tidak memiliki akses untuk menghapus hak akses',
+    );
+    if (guard.error) return guard.error;
 
-    if (!session) {
-      return NextResponse.json(
-        { message: 'Permintaan tidak sah' },
-        { status: 401 }, // Unauthorized
-      );
-    }
+    const actor = guard.user;
 
     const { id } = await params;
     const clientIp = getClientIP(request);
@@ -189,7 +184,7 @@ export async function DELETE(
       await systemLog(
         {
           event: 'delete',
-          userId: session.user.id,
+          userId: actor.id,
           entityId: id,
           entityType: 'user.permission',
           description: 'User permission deleted.',

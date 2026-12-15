@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase, PembayaranSumbangan, CreatePembayaranSumbanganInput, UpdatePembayaranSumbanganInput } from '@/lib/supabase';
+import type { PembayaranSumbangan, CreatePembayaranSumbanganInput, UpdatePembayaranSumbanganInput } from '@/lib/supabase';
 
 // API response types
 interface PembayaranSumbanganListResponse {

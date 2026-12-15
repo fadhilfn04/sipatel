@@ -7,6 +7,7 @@ import {
 } from '@/lib/rbac-server';
 import { ENTRY_KEMATIAN_VIEW_PERMISSIONS } from '@/lib/rbac';
 import { ANGGOTA_KEMATIAN_WITH_ANGGOTA_SELECT } from '@/lib/server/anggota-kematian-service';
+import { assertAnggotaIdCabangScope } from '@/lib/server/anggota-service';
 
 function getClient() {
   if (!supabaseAdmin) {
@@ -27,9 +28,12 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireAnyPermission([...ENTRY_KEMATIAN_VIEW_PERMISSIONS]);
+    const user = await requireAnyPermission([...ENTRY_KEMATIAN_VIEW_PERMISSIONS]);
 
     const { id } = await context.params;
+    const scope = await assertAnggotaIdCabangScope(user, id);
+    if (!scope.allowed) return scope.error;
+
     const client = getClient();
 
     const { data, error } = await client

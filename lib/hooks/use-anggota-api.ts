@@ -3,10 +3,9 @@ import type {
   AnggotaRekeningHistory,
   PenggantianRekeningRequest,
 } from '@/lib/anggota-rekening';
-import {
+import type {
   Anggota,
   CreateAnggotaInput,
-  supabase,
   UpdateAnggotaInput,
 } from '@/lib/supabase';
 

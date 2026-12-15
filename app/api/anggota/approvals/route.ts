@@ -3,7 +3,10 @@ import { getActorClient } from '@/lib/supabase-actor';
 import { supabaseAdmin } from '@/lib/supabase-storage';
 import { requirePermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
-import { isAdminActor } from '@/lib/server/anggota-service';
+import {
+  assertAnggotaCabangScope,
+  isAdminActor,
+} from '@/lib/server/anggota-service';
 
 /**
  * GET /api/anggota/approvals?status=menunggu&limit=50
@@ -87,6 +90,9 @@ export async function POST(request: NextRequest) {
     if (existingError || !existing) {
       return NextResponse.json({ error: 'Anggota tidak ditemukan' }, { status: 404 });
     }
+
+    const scope = await assertAnggotaCabangScope(user, existing);
+    if (!scope.allowed) return scope.error;
 
     const { data, error } = await supabase
       .from('anggota_perubahan')

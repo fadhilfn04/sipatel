@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 import {
   CalendarDays,
   Check,
@@ -489,7 +490,7 @@ export default function EntryMeninggalDuniaPage() {
                       <span className="flex items-center gap-2 text-sm">
                         <Badge variant="success">Tersimpan</Badge>
                         <a
-                          href={fileUrl}
+                          href={signedFileUrl(fileUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-sm text-primary underline-offset-4 hover:underline"
@@ -617,7 +618,7 @@ export default function EntryMeninggalDuniaPage() {
                           <TableCell>
                             {row.file_surat_kematian ? (
                               <a
-                                href={row.file_surat_kematian}
+                                href={signedFileUrl(row.file_surat_kematian)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline"

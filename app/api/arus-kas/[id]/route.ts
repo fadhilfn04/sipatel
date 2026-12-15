@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, UpdateArusKasInput } from '@/lib/supabase';
+import type { UpdateArusKasInput } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
 
@@ -16,8 +17,14 @@ export async function GET(
       PERMISSIONS.VIEW_IURAN,
     ], 'Anda tidak memiliki akses ke modul Keuangan');
     if (guard.error) return guard.error;
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
     const { id } = await params;
-    const { data: arusKas, error } = await supabase
+    const { data: arusKas, error } = await supabaseAdmin
       .from('arus_kas')
       .select('*')
       .eq('id', id)

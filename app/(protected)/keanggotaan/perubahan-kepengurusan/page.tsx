@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useState } from 'react';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 import {
   Award,
   CheckCircle2,
@@ -726,7 +727,7 @@ export default function PerubahanKepengurusanPage() {
                       <div className="md:col-span-2">
                         <Label className="text-xs text-muted-foreground">Dokumen SK</Label>
                         <a
-                          href={form.file_sk}
+                          href={signedFileUrl(form.file_sk)}
                           target="_blank"
                           rel="noreferrer"
                           className="text-sm text-primary underline"

@@ -1,19 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, UpdatePembayaranSumbanganInput } from '@/lib/supabase';
+import type { UpdatePembayaranSumbanganInput } from '@/lib/supabase';
 import { getActorClient } from '@/lib/supabase-actor';
+import { supabaseAdmin } from '@/lib/supabase-storage';
+import { guardPermissions } from '@/lib/api-guard';
 import { requirePermission, notAuthenticatedResponse, unauthorizedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS } from '@/lib/rbac';
 
 // GET /api/pembayaran-sumbangan/[id] - Get single payment by ID
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  await requirePermission(PERMISSIONS.VIEW_IURAN);
-
   try {
+    const guard = await guardPermissions(
+      [PERMISSIONS.VIEW_IURAN, PERMISSIONS.MANAGE_IURAN, PERMISSIONS.ACCESS_KEUANGAN],
+      'Anda tidak memiliki akses untuk melihat data iuran',
+    );
+    if (guard.error) return guard.error;
+
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase admin client tidak dikonfigurasi' },
+        { status: 503 },
+      );
+    }
+
     const { id } = await params;
-    const { data: pembayaran, error } = await supabase
+    const { data: pembayaran, error } = await supabaseAdmin
       .from('pembayaran_sumbangan')
       .select('*')
       .eq('id', id)

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
+import { assertAnggotaCabangScope } from '@/lib/server/anggota-service';
 
 // GET /api/anggota/[id]/pewarisan - Get inheritance history for an anggota
 export async function GET(
@@ -26,11 +27,12 @@ export async function GET(
 
     const { id } = await context.params;
 
-    // First, get the anggota's NIK
+    // First, get the anggota's NIK + cabang untuk validasi scope (H1)
     const { data: anggota, error: anggotaError } = await supabaseAdmin
       .from('anggota')
-      .select('nik')
+      .select('nik, kode_cabang, nama_cabang')
       .eq('id', id)
+      .is('deleted_at', null)
       .single();
 
     if (anggotaError || !anggota) {
@@ -40,6 +42,9 @@ export async function GET(
         { status: 404 }
       );
     }
+
+    const scope = await assertAnggotaCabangScope(guard.user, anggota);
+    if (!scope.allowed) return scope.error;
 
     // Find the nik_master with this NIK
     const { data: nikMaster, error: nikMasterError } = await supabaseAdmin
