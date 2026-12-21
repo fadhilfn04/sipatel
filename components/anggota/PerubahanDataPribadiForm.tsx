@@ -1,14 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   FileText,
   HeartHandshake,
   MapPin,
   Phone,
   User,
 } from 'lucide-react';
-import type { Anggota, UpdateAnggotaInput } from '@/lib/supabase';
+import { PERSONAL_DATA_EDITABLE_FIELDS } from '@/lib/anggota-perubahan';
+import type { Anggota, CreateAnggotaInput, UpdateAnggotaInput } from '@/lib/supabase';
+import {
+  getTodayIsoLocal,
+  type MemberFormErrors,
+  sanitizeDigits,
+  sanitizePhone,
+  validateMemberForm,
+} from '@/lib/utils/member-form-validation';
 import { useWilayah } from '@/hooks/use-wilayah';
 import { FileUpload } from '@/components/ui/FileUpload';
 import { Input } from '@/components/ui/input';
@@ -38,22 +47,33 @@ interface EnumOption {
 
 function Field({
   label,
+  error,
+  field,
   children,
 }: {
   label: string;
+  error?: string;
+  field?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-field={field}>
       <label className="text-sm font-medium">{label}</label>
       {children}
+      {error && (
+        <p className="text-xs text-destructive" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
 
 interface ControlProps {
   values: UpdateAnggotaInput;
+  errors: MemberFormErrors;
   setField: (key: keyof UpdateAnggotaInput, value: unknown) => void;
+  onFieldBlur: (key: keyof UpdateAnggotaInput) => void;
   disabled?: boolean;
 }
 
@@ -61,23 +81,44 @@ function TextField({
   label,
   field,
   values,
+  errors,
   setField,
+  onFieldBlur,
   placeholder,
   type,
+  inputMode,
+  pattern,
+  maxLength,
+  max,
+  sanitize,
   disabled,
 }: ControlProps & {
   label: string;
   field: keyof UpdateAnggotaInput;
   placeholder?: string;
   type?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
+  pattern?: string;
+  maxLength?: number;
+  max?: string;
+  sanitize?: (value: string) => string;
 }) {
+  const error = errors[field as keyof CreateAnggotaInput];
   return (
-    <Field label={label}>
+    <Field label={label} error={error} field={String(field)}>
       <Input
         type={type}
         placeholder={placeholder}
+        inputMode={inputMode}
+        pattern={pattern}
+        maxLength={maxLength}
+        max={max}
         value={(values[field] as string) || ''}
-        onChange={(e) => setField(field, e.target.value)}
+        onChange={(e) =>
+          setField(field, sanitize ? sanitize(e.target.value) : e.target.value)
+        }
+        onBlur={() => onFieldBlur(field)}
+        aria-invalid={Boolean(error)}
         disabled={disabled}
       />
     </Field>
@@ -88,6 +129,7 @@ function EnumSelect({
   label,
   field,
   values,
+  errors,
   setField,
   options,
   placeholder,
@@ -98,14 +140,15 @@ function EnumSelect({
   options: EnumOption[];
   placeholder?: string;
 }) {
+  const error = errors[field as keyof CreateAnggotaInput];
   return (
-    <Field label={label}>
+    <Field label={label} error={error} field={String(field)}>
       <Select
         value={(values[field] as string) || ''}
         onValueChange={(v) => setField(field, v)}
         disabled={disabled}
       >
-        <SelectTrigger>
+        <SelectTrigger aria-invalid={Boolean(error)}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -186,17 +229,71 @@ export function PerubahanDataPribadiForm({
   const [selectedRegencyId, setSelectedRegencyId] = useState('');
   const [selectedDistrictId, setSelectedDistrictId] = useState('');
   const [selectedVillageId, setSelectedVillageId] = useState('');
+  const [errors, setErrors] = useState<MemberFormErrors>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const today = getTodayIsoLocal();
 
-  // Reset pilihan wilayah ketika berganti anggota.
+  // Reset pilihan wilayah & error ketika berganti anggota.
   useEffect(() => {
     setSelectedProvinceId('');
     setSelectedRegencyId('');
     setSelectedDistrictId('');
     setSelectedVillageId('');
+    setErrors({});
   }, [member.id]);
+
+  const validatePersonalFields = (data: UpdateAnggotaInput): MemberFormErrors => {
+    const allErrors = validateMemberForm(
+      {
+        nik: member.nik || '000000',
+        nama_anggota: member.nama_anggota || 'Anggota',
+        kategori_anggota: member.kategori_anggota,
+        status_anggota: member.status_anggota,
+        status_mps: member.status_mps,
+        status_iuran: member.status_iuran,
+        nama_cabang: member.nama_cabang || 'Cabang',
+        posisi_kepengurusan: member.posisi_kepengurusan,
+        ...data,
+        // alamat bersifat opsional pada form perubahan data pribadi (partial update)
+        alamat: (data.alamat as string) || member.alamat || '—',
+      } as CreateAnggotaInput,
+      today,
+    );
+
+    const editableSet = new Set<string>(PERSONAL_DATA_EDITABLE_FIELDS);
+    const filtered: MemberFormErrors = {};
+    for (const [key, msg] of Object.entries(allErrors)) {
+      if (editableSet.has(key) && msg) {
+        if (key === 'alamat' && !(data.alamat as string)?.trim()) continue;
+        filtered[key as keyof CreateAnggotaInput] = msg;
+      }
+    }
+    return filtered;
+  };
 
   const setField = (key: keyof UpdateAnggotaInput, value: unknown) => {
     onChange({ ...values, [key]: value } as UpdateAnggotaInput);
+    const errorKey = key as keyof CreateAnggotaInput;
+    setErrors((prev) => {
+      if (!prev[errorKey]) return prev;
+      const next = { ...prev };
+      delete next[errorKey];
+      return next;
+    });
+  };
+
+  const onFieldBlur = (key: keyof UpdateAnggotaInput) => {
+    const errorKey = key as keyof CreateAnggotaInput;
+    const fieldErrors = validatePersonalFields(values);
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (fieldErrors[errorKey]) {
+        next[errorKey] = fieldErrors[errorKey];
+      } else {
+        delete next[errorKey];
+      }
+      return next;
+    });
   };
 
   const boolSelectValue = (key: 'status_bpjs' | 'bpjs_insentif') => {
@@ -205,16 +302,56 @@ export function PerubahanDataPribadiForm({
     return value ? 'true' : 'false';
   };
 
-  const controlProps = { values, setField, disabled: isPending };
+  const controlProps: ControlProps = {
+    values,
+    errors,
+    setField,
+    onFieldBlur,
+    disabled: isPending,
+  };
+  const errorCount = Object.keys(errors).length;
 
   return (
     <form
+      ref={formRef}
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
+        const nextErrors = validatePersonalFields(values);
+        if (Object.keys(nextErrors).length > 0) {
+          setErrors(nextErrors);
+          const firstField = Object.keys(nextErrors)[0];
+          requestAnimationFrame(() => {
+            const el = formRef.current?.querySelector(
+              `[data-field="${firstField}"]`,
+            ) as HTMLElement | null;
+            if (el) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              const focusable = el.querySelector(
+                'input, select, textarea, button',
+              ) as HTMLElement | null;
+              focusable?.focus();
+            }
+          });
+          return;
+        }
+        setErrors({});
         onSubmit?.();
       }}
       className="space-y-6"
     >
+      {errorCount > 0 && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>
+            Terdapat <strong>{errorCount}</strong> kolom yang belum valid. Mohon
+            periksa kembali isian yang ditandai merah.
+          </span>
+        </div>
+      )}
       {/* Identitas Pribadi */}
       <div>
         <h3 className="mb-4 flex items-center gap-2 text-lg font-semibold">
@@ -226,12 +363,14 @@ export function PerubahanDataPribadiForm({
             label="Tempat Lahir"
             field="tempat_lahir"
             placeholder="Kota kelahiran"
+            maxLength={100}
             {...controlProps}
           />
           <TextField
             label="Tanggal Lahir"
             field="tanggal_lahir"
             type="date"
+            max={today}
             {...controlProps}
           />
           <EnumSelect
@@ -282,12 +421,19 @@ export function PerubahanDataPribadiForm({
             label="Nomor Handphone"
             field="nomor_handphone"
             placeholder="08xxxxxxxxxx"
+            inputMode="tel"
+            maxLength={15}
+            sanitize={(v) => sanitizePhone(v, 15)}
             {...controlProps}
           />
           <TextField
             label="Nomor Telepon"
             field="nomor_telepon"
             placeholder="021xxxxxxxx"
+            inputMode="tel"
+            pattern="[0-9]*"
+            maxLength={13}
+            sanitize={(v) => sanitizeDigits(v, 13)}
             {...controlProps}
           />
           <TextField
@@ -301,6 +447,7 @@ export function PerubahanDataPribadiForm({
             label="Sosial Media"
             field="sosial_media"
             placeholder="Username sosial media"
+            maxLength={100}
             {...controlProps}
           />
         </div>
@@ -313,31 +460,51 @@ export function PerubahanDataPribadiForm({
           Alamat
         </h3>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="space-y-2 md:col-span-3">
+          <div className="space-y-2 md:col-span-3" data-field="alamat">
             <label className="text-sm font-medium">Alamat</label>
             <Input
               placeholder="Nama jalan"
+              maxLength={500}
               value={(values.alamat as string) || ''}
               onChange={(e) => setField('alamat', e.target.value)}
+              onBlur={() => onFieldBlur('alamat')}
+              aria-invalid={Boolean(errors.alamat)}
               disabled={isPending}
             />
+            {errors.alamat && (
+              <p className="text-xs text-destructive" role="alert">
+                {errors.alamat}
+              </p>
+            )}
           </div>
           <TextField
             label="RT"
             field="rt"
             placeholder="001"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={3}
+            sanitize={(v) => sanitizeDigits(v, 3)}
             {...controlProps}
           />
           <TextField
             label="RW"
             field="rw"
             placeholder="001"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={3}
+            sanitize={(v) => sanitizeDigits(v, 3)}
             {...controlProps}
           />
           <TextField
             label="Kode Pos"
             field="kode_pos"
             placeholder="12345"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={5}
+            sanitize={(v) => sanitizeDigits(v, 5)}
             {...controlProps}
           />
         </div>
@@ -496,18 +663,30 @@ export function PerubahanDataPribadiForm({
             label="Nomor E-KTP"
             field="e_ktp"
             placeholder="16 digit"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={16}
+            sanitize={(v) => sanitizeDigits(v, 16)}
             {...controlProps}
           />
           <TextField
             label="Nomor Kartu Keluarga"
             field="kartu_keluarga"
             placeholder="16 digit"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={16}
+            sanitize={(v) => sanitizeDigits(v, 16)}
             {...controlProps}
           />
           <TextField
             label="NPWP"
             field="npwp"
             placeholder="15 digit"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={15}
+            sanitize={(v) => sanitizeDigits(v, 15)}
             {...controlProps}
           />
           <EnumSelect
@@ -592,6 +771,7 @@ export function PerubahanDataPribadiForm({
             label="Tanggal Terima Bantuan"
             field="tanggal_terima_bantuan"
             type="date"
+            max={today}
             {...controlProps}
           />
           <TextField

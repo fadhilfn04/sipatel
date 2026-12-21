@@ -135,12 +135,22 @@ export function PenggantianRekeningForm({
             <Input
               placeholder="8–16 digit angka"
               inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={16}
               value={values.norek_bank}
               onChange={(e) =>
-                setField('norek_bank', e.target.value.replace(/[^\d]/g, ''))
+                setField('norek_bank', e.target.value.replace(/[^\d]/g, '').slice(0, 16))
+              }
+              aria-invalid={
+                values.norek_bank.length > 0 && !/^\d{8,16}$/.test(values.norek_bank)
               }
               disabled={isPending}
             />
+            {values.norek_bank.length > 0 && !/^\d{8,16}$/.test(values.norek_bank) && (
+              <p className="text-xs text-destructive" role="alert">
+                Nomor rekening harus 8–16 digit angka
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">

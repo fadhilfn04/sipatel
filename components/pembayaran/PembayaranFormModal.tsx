@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { PembayaranSumbangan, CreatePembayaranSumbanganInput } from '@/lib/supabase';
+import { sanitizeDigits } from '@/lib/utils/member-form-validation';
 
 interface PembayaranFormModalProps {
   open: boolean;
@@ -128,12 +129,27 @@ export function PembayaranFormModal({
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {};
 
-    if (!formData.nama_anggota) newErrors.nama_anggota = 'Nama anggota wajib diisi';
-    if (!formData.tanggal_transaksi) newErrors.tanggal_transaksi = 'Tanggal transaksi wajib diisi';
+    if (!formData.nama_anggota.trim()) {
+      newErrors.nama_anggota = 'Nama anggota wajib diisi';
+    }
+    if (formData.nik && !/^\d{6,16}$/.test(formData.nik.trim())) {
+      newErrors.nik = 'NIK harus 6–16 digit angka';
+    }
+    if (!formData.tanggal_transaksi) {
+      newErrors.tanggal_transaksi = 'Tanggal transaksi wajib diisi';
+    }
     if (!formData.jumlah_pembayaran || formData.jumlah_pembayaran <= 0) {
       newErrors.jumlah_pembayaran = 'Jumlah pembayaran harus lebih dari 0';
     }
-    if (!formData.tipe_sumbangan) newErrors.tipe_sumbangan = 'Tipe sumbangan wajib dipilih';
+    if (!formData.tipe_sumbangan) {
+      newErrors.tipe_sumbangan = 'Tipe sumbangan wajib dipilih';
+    }
+    if (
+      formData.bukti_pembayaran?.trim() &&
+      !/^https?:\/\/.+/i.test(formData.bukti_pembayaran.trim())
+    ) {
+      newErrors.bukti_pembayaran = 'URL bukti pembayaran harus diawali http:// atau https://';
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -185,7 +201,7 @@ export function PembayaranFormModal({
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               <div className="px-4 py-5 sm:p-6 space-y-4 max-h-[70vh] overflow-y-auto">
                 {/* Anggota Selection */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -220,11 +236,22 @@ export function PembayaranFormModal({
                     <Input
                       id="nik"
                       value={formData.nik}
-                      onChange={(e) => handleInputChange('nik', e.target.value)}
-                      placeholder="Nomor NIK"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={16}
+                      onChange={(e) =>
+                        handleInputChange('nik', sanitizeDigits(e.target.value, 16))
+                      }
+                      placeholder="6–16 digit NIK"
                       readOnly={!!selectedAnggotaId}
+                      aria-invalid={Boolean(errors.nik)}
                       className={selectedAnggotaId ? 'bg-gray-100' : ''}
                     />
+                    {errors.nik && (
+                      <p className="text-xs text-destructive mt-1" role="alert">
+                        {errors.nik}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <Label htmlFor="nama_anggota">Nama Anggota <span className="text-red-500">*</span></Label>
@@ -259,10 +286,13 @@ export function PembayaranFormModal({
                     <Input
                       id="jumlah_pembayaran"
                       type="number"
+                      min={0}
                       step="0.01"
+                      inputMode="decimal"
                       value={formData.jumlah_pembayaran}
                       onChange={(e) => handleInputChange('jumlah_pembayaran', parseFloat(e.target.value) || 0)}
                       placeholder="0"
+                      aria-invalid={Boolean(errors.jumlah_pembayaran)}
                       className={errors.jumlah_pembayaran ? 'border-red-500' : ''}
                     />
                     {errors.jumlah_pembayaran && (
@@ -339,10 +369,17 @@ export function PembayaranFormModal({
                   <Label htmlFor="bukti_pembayaran">URL Bukti Pembayaran</Label>
                   <Input
                     id="bukti_pembayaran"
+                    type="url"
                     value={formData.bukti_pembayaran}
                     onChange={(e) => handleInputChange('bukti_pembayaran', e.target.value)}
                     placeholder="https://example.com/bukti.jpg"
+                    aria-invalid={Boolean(errors.bukti_pembayaran)}
                   />
+                  {errors.bukti_pembayaran && (
+                    <p className="text-xs text-destructive mt-1" role="alert">
+                      {errors.bukti_pembayaran}
+                    </p>
+                  )}
                 </div>
 
                 {/* Keterangan */}

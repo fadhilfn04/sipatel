@@ -1,6 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Building, FileText, MapPin, User } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertCircle, Building, FileText, MapPin, User } from 'lucide-react';
 import { Anggota, CreateAnggotaInput } from '@/lib/supabase';
+import {
+  getTodayIsoLocal,
+  type MemberFormErrors,
+  sanitizeDigits,
+  sanitizeMemberPayload,
+  sanitizePhone,
+  validateMemberForm,
+} from '@/lib/utils/member-form-validation';
 import { useWilayah } from '@/hooks/use-wilayah';
 import { DialogBody } from '@/components/ui/dialog';
 import { FileUpload } from '@/components/ui/FileUpload';
@@ -95,6 +103,9 @@ export function MemberForm({
   className,
 }: MemberFormProps) {
   const [formData, setFormData] = useState<CreateAnggotaInput>(defaultFormData);
+  const [errors, setErrors] = useState<MemberFormErrors>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const today = getTodayIsoLocal();
 
   // Wilayah hook untuk cascading dropdowns dari Supabase
   const {
@@ -180,33 +191,115 @@ export function MemberForm({
       setFormData(defaultFormData);
     }
 
-    // Reset wilayah IDs saat form berubah
+    // Reset wilayah IDs & validation errors saat form berubah
     setSelectedProvinceId('');
     setSelectedRegencyId('');
     setSelectedDistrictId('');
     setSelectedVillageId('');
+    setErrors({});
   }, [member, mode, resetKey]);
+
+  const clearFieldError = (field: keyof CreateAnggotaInput) => {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const updateField = <K extends keyof CreateAnggotaInput>(
+    field: K,
+    value: CreateAnggotaInput[K],
+  ) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    clearFieldError(field);
+  };
+
+  const validateSingleField = (field: keyof CreateAnggotaInput) => {
+    const fieldErrors = validateMemberForm(formData, today);
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (fieldErrors[field]) {
+        next[field] = fieldErrors[field];
+      } else {
+        delete next[field];
+      }
+      return next;
+    });
+  };
+
+  const renderFieldError = (field: keyof CreateAnggotaInput) => {
+    const message = errors[field];
+    if (!message) return null;
+    return (
+      <p className="text-xs text-destructive" role="alert">
+        {message}
+      </p>
+    );
+  };
+
+  const errorCount = Object.keys(errors).length;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onSubmit(formData);
+
+    const validationErrors = validateMemberForm(formData, today);
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      const firstInvalidField = Object.keys(validationErrors)[0];
+      requestAnimationFrame(() => {
+        const el = formRef.current?.querySelector(
+          `[data-field="${firstInvalidField}"]`,
+        ) as HTMLElement | null;
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const focusable = el.querySelector(
+            'input, select, textarea, button',
+          ) as HTMLElement | null;
+          focusable?.focus();
+        }
+      });
+      return;
+    }
+
+    setErrors({});
+    await onSubmit(sanitizeMemberPayload(formData));
   };
 
   return (
-    <form onSubmit={handleSubmit} className={className}>
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      className={className}
+      noValidate
+    >
       <DialogBody className="space-y-6">
+        {errorCount > 0 && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>
+              Terdapat <strong>{errorCount}</strong> kolom yang belum valid.
+              Mohon periksa kembali isian yang ditandai merah.
+            </span>
+          </div>
+        )}
+
         {/* Status & Kategori */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="space-y-2">
+          <div className="space-y-2" data-field="kategori_anggota">
             <label className="text-sm font-medium">Kategori Anggota *</label>
             <Select
               value={formData.kategori_anggota}
               onValueChange={(value: any) =>
-                setFormData({ ...formData, kategori_anggota: value })
+                updateField('kategori_anggota', value)
               }
               required
             >
-              <SelectTrigger>
+              <SelectTrigger aria-invalid={Boolean(errors.kategori_anggota)}>
                 <SelectValue placeholder="Pilih kategori" />
               </SelectTrigger>
               <SelectContent>
@@ -215,17 +308,18 @@ export function MemberForm({
                 <SelectItem value="kehormatan">Kehormatan</SelectItem>
               </SelectContent>
             </Select>
+            {renderFieldError('kategori_anggota')}
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2" data-field="status_anggota">
             <label className="text-sm font-medium">Status Anggota *</label>
             <Select
               value={formData.status_anggota}
               onValueChange={(value: any) =>
-                setFormData({ ...formData, status_anggota: value })
+                updateField('status_anggota', value)
               }
               required
             >
-              <SelectTrigger>
+              <SelectTrigger aria-invalid={Boolean(errors.status_anggota)}>
                 <SelectValue placeholder="Pilih status" />
               </SelectTrigger>
               <SelectContent>
@@ -236,17 +330,16 @@ export function MemberForm({
                 <SelectItem value="meninggal">Meninggal</SelectItem>
               </SelectContent>
             </Select>
+            {renderFieldError('status_anggota')}
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2" data-field="status_mps">
             <label className="text-sm font-medium">Status MPS *</label>
             <Select
               value={formData.status_mps}
-              onValueChange={(value: any) =>
-                setFormData({ ...formData, status_mps: value })
-              }
+              onValueChange={(value: any) => updateField('status_mps', value)}
               required
             >
-              <SelectTrigger>
+              <SelectTrigger aria-invalid={Boolean(errors.status_mps)}>
                 <SelectValue placeholder="Pilih MPS" />
               </SelectTrigger>
               <SelectContent>
@@ -254,17 +347,16 @@ export function MemberForm({
                 <SelectItem value="non_mps">Non-MPS</SelectItem>
               </SelectContent>
             </Select>
+            {renderFieldError('status_mps')}
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2" data-field="status_iuran">
             <label className="text-sm font-medium">Status Iuran *</label>
             <Select
               value={formData.status_iuran}
-              onValueChange={(value: any) =>
-                setFormData({ ...formData, status_iuran: value })
-              }
+              onValueChange={(value: any) => updateField('status_iuran', value)}
               required
             >
-              <SelectTrigger>
+              <SelectTrigger aria-invalid={Boolean(errors.status_iuran)}>
                 <SelectValue placeholder="Pilih iuran" />
               </SelectTrigger>
               <SelectContent>
@@ -272,6 +364,7 @@ export function MemberForm({
                 <SelectItem value="tidak_iuran">Tidak Iuran</SelectItem>
               </SelectContent>
             </Select>
+            {renderFieldError('status_iuran')}
           </div>
         </div>
 
@@ -282,47 +375,59 @@ export function MemberForm({
             Informasi Pribadi
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="nik">
               <label className="text-sm font-medium">NIK *</label>
               <Input
                 placeholder="Contoh: 3201123456789012"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={16}
                 value={formData.nik}
                 onChange={(e) =>
-                  setFormData({ ...formData, nik: e.target.value })
+                  updateField('nik', sanitizeDigits(e.target.value, 16))
                 }
+                onBlur={() => validateSingleField('nik')}
+                aria-invalid={Boolean(errors.nik)}
                 required
               />
+              {renderFieldError('nik')}
             </div>
-            <div className="md:col-span-2 space-y-2">
+            <div className="md:col-span-2 space-y-2" data-field="nama_anggota">
               <label className="text-sm font-medium">Nama Lengkap *</label>
               <Input
                 placeholder="Nama lengkap anggota"
+                maxLength={255}
                 value={formData.nama_anggota}
-                onChange={(e) =>
-                  setFormData({ ...formData, nama_anggota: e.target.value })
-                }
+                onChange={(e) => updateField('nama_anggota', e.target.value)}
+                onBlur={() => validateSingleField('nama_anggota')}
+                aria-invalid={Boolean(errors.nama_anggota)}
                 required
               />
+              {renderFieldError('nama_anggota')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="tempat_lahir">
               <label className="text-sm font-medium">Tempat Lahir</label>
               <Input
                 placeholder="Kota kelahiran"
+                maxLength={100}
                 value={formData.tempat_lahir}
-                onChange={(e) =>
-                  setFormData({ ...formData, tempat_lahir: e.target.value })
-                }
+                onChange={(e) => updateField('tempat_lahir', e.target.value)}
+                onBlur={() => validateSingleField('tempat_lahir')}
+                aria-invalid={Boolean(errors.tempat_lahir)}
               />
+              {renderFieldError('tempat_lahir')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="tanggal_lahir">
               <label className="text-sm font-medium">Tanggal Lahir</label>
               <Input
                 type="date"
+                max={today}
                 value={formData.tanggal_lahir}
-                onChange={(e) =>
-                  setFormData({ ...formData, tanggal_lahir: e.target.value })
-                }
+                onChange={(e) => updateField('tanggal_lahir', e.target.value)}
+                onBlur={() => validateSingleField('tanggal_lahir')}
+                aria-invalid={Boolean(errors.tanggal_lahir)}
               />
+              {renderFieldError('tanggal_lahir')}
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Jenis Kelamin</label>
@@ -410,38 +515,44 @@ export function MemberForm({
             Informasi Organisasi
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="nama_cabang">
               <label className="text-sm font-medium">Nama Cabang *</label>
               <Input
                 placeholder="Nama cabang"
+                maxLength={100}
                 value={formData.nama_cabang}
-                onChange={(e) =>
-                  setFormData({ ...formData, nama_cabang: e.target.value })
-                }
+                onChange={(e) => updateField('nama_cabang', e.target.value)}
+                onBlur={() => validateSingleField('nama_cabang')}
+                aria-invalid={Boolean(errors.nama_cabang)}
                 required
               />
+              {renderFieldError('nama_cabang')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="kode_cabang">
               <label className="text-sm font-medium">Kode Cabang</label>
               <Input
                 placeholder="Kode cabang"
+                maxLength={50}
                 value={formData.kode_cabang}
-                onChange={(e) =>
-                  setFormData({ ...formData, kode_cabang: e.target.value })
-                }
+                onChange={(e) => updateField('kode_cabang', e.target.value)}
+                onBlur={() => validateSingleField('kode_cabang')}
+                aria-invalid={Boolean(errors.kode_cabang)}
               />
+              {renderFieldError('kode_cabang')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="posisi_kepengurusan">
               <label className="text-sm font-medium">
                 Posisi Kepengurusan *
               </label>
               <Select
                 value={formData.posisi_kepengurusan}
                 onValueChange={(value: any) =>
-                  setFormData({ ...formData, posisi_kepengurusan: value })
+                  updateField('posisi_kepengurusan', value)
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger
+                  aria-invalid={Boolean(errors.posisi_kepengurusan)}
+                >
                   <SelectValue placeholder="Pilih posisi Kepengurusan" />
                 </SelectTrigger>
                 <SelectContent>
@@ -449,14 +560,13 @@ export function MemberForm({
                   <SelectItem value="pengurus">Pengurus</SelectItem>
                 </SelectContent>
               </Select>
+              {renderFieldError('posisi_kepengurusan')}
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">SK Pensiun</label>
               <Select
                 value={formData.sk_pensiun}
-                onValueChange={(value: any) =>
-                  setFormData({ ...formData, sk_pensiun: value })
-                }
+                onValueChange={(value: any) => updateField('sk_pensiun', value)}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Pilih SK" />
@@ -467,74 +577,85 @@ export function MemberForm({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="nomor_sk_pensiun">
               <label className="text-sm font-medium">Nomor SK Pensiun</label>
               <Input
                 placeholder="Nomor SK pensiun"
+                maxLength={120}
                 value={formData.nomor_sk_pensiun}
                 onChange={(e) =>
-                  setFormData({ ...formData, nomor_sk_pensiun: e.target.value })
+                  updateField('nomor_sk_pensiun', e.target.value)
                 }
+                onBlur={() => validateSingleField('nomor_sk_pensiun')}
+                aria-invalid={Boolean(errors.nomor_sk_pensiun)}
               />
+              {renderFieldError('nomor_sk_pensiun')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="status_kepesertaan">
               <label className="text-sm font-medium">Status Kepesertaan</label>
               <Input
                 placeholder="Status kepesertaan"
+                maxLength={100}
                 value={formData.status_kepesertaan}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    status_kepesertaan: e.target.value,
-                  })
+                  updateField('status_kepesertaan', e.target.value)
                 }
+                onBlur={() => validateSingleField('status_kepesertaan')}
+                aria-invalid={Boolean(errors.status_kepesertaan)}
               />
+              {renderFieldError('status_kepesertaan')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="pasutri">
               <label className="text-sm font-medium">Pasutri</label>
               <Input
                 placeholder="Pasutri"
+                maxLength={100}
                 value={formData.pasutri}
-                onChange={(e) =>
-                  setFormData({ ...formData, pasutri: e.target.value })
-                }
+                onChange={(e) => updateField('pasutri', e.target.value)}
+                onBlur={() => validateSingleField('pasutri')}
+                aria-invalid={Boolean(errors.pasutri)}
               />
+              {renderFieldError('pasutri')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="cabang_kelas">
               <label className="text-sm font-medium">Cabang Kelas</label>
               <Input
                 placeholder="Kelas cabang"
+                maxLength={100}
                 value={formData.cabang_kelas}
-                onChange={(e) =>
-                  setFormData({ ...formData, cabang_kelas: e.target.value })
-                }
+                onChange={(e) => updateField('cabang_kelas', e.target.value)}
+                onBlur={() => validateSingleField('cabang_kelas')}
+                aria-invalid={Boolean(errors.cabang_kelas)}
               />
+              {renderFieldError('cabang_kelas')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="cabang_area_regional">
               <label className="text-sm font-medium">Area Regional</label>
               <Input
                 placeholder="Area regional"
+                maxLength={100}
                 value={formData.cabang_area_regional}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    cabang_area_regional: e.target.value,
-                  })
+                  updateField('cabang_area_regional', e.target.value)
                 }
+                onBlur={() => validateSingleField('cabang_area_regional')}
+                aria-invalid={Boolean(errors.cabang_area_regional)}
               />
+              {renderFieldError('cabang_area_regional')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="cabang_area_witel">
               <label className="text-sm font-medium">Area Witel</label>
               <Input
                 placeholder="Area witel"
+                maxLength={100}
                 value={formData.cabang_area_witel}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    cabang_area_witel: e.target.value,
-                  })
+                  updateField('cabang_area_witel', e.target.value)
                 }
+                onBlur={() => validateSingleField('cabang_area_witel')}
+                aria-invalid={Boolean(errors.cabang_area_witel)}
               />
+              {renderFieldError('cabang_area_witel')}
             </div>
           </div>
         </div>
@@ -546,35 +667,56 @@ export function MemberForm({
             Dokumen
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="e_ktp">
               <label className="text-sm font-medium">E-KTP</label>
               <Input
-                placeholder="Nomor E-KTP"
+                placeholder="16 digit nomor E-KTP"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={16}
                 value={formData.e_ktp}
                 onChange={(e) =>
-                  setFormData({ ...formData, e_ktp: e.target.value })
+                  updateField('e_ktp', sanitizeDigits(e.target.value, 16))
                 }
+                onBlur={() => validateSingleField('e_ktp')}
+                aria-invalid={Boolean(errors.e_ktp)}
               />
+              {renderFieldError('e_ktp')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="kartu_keluarga">
               <label className="text-sm font-medium">Kartu Keluarga</label>
               <Input
-                placeholder="Nomor KK"
+                placeholder="16 digit nomor KK"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={16}
                 value={formData.kartu_keluarga}
                 onChange={(e) =>
-                  setFormData({ ...formData, kartu_keluarga: e.target.value })
+                  updateField(
+                    'kartu_keluarga',
+                    sanitizeDigits(e.target.value, 16),
+                  )
                 }
+                onBlur={() => validateSingleField('kartu_keluarga')}
+                aria-invalid={Boolean(errors.kartu_keluarga)}
               />
+              {renderFieldError('kartu_keluarga')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="npwp">
               <label className="text-sm font-medium">NPWP</label>
               <Input
-                placeholder="Nomor NPWP"
+                placeholder="15 digit nomor NPWP"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={15}
                 value={formData.npwp}
                 onChange={(e) =>
-                  setFormData({ ...formData, npwp: e.target.value })
+                  updateField('npwp', sanitizeDigits(e.target.value, 15))
                 }
+                onBlur={() => validateSingleField('npwp')}
+                aria-invalid={Boolean(errors.npwp)}
               />
+              {renderFieldError('npwp')}
             </div>
           </div>
         </div>
@@ -586,97 +728,135 @@ export function MemberForm({
             Kontak & Alamat
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="nomor_handphone">
               <label className="text-sm font-medium">Nomor Handphone</label>
               <Input
                 placeholder="08xxxxxxxxxx"
+                inputMode="tel"
+                maxLength={15}
                 value={formData.nomor_handphone}
                 onChange={(e) =>
-                  setFormData({ ...formData, nomor_handphone: e.target.value })
+                  updateField(
+                    'nomor_handphone',
+                    sanitizePhone(e.target.value, 15),
+                  )
                 }
+                onBlur={() => validateSingleField('nomor_handphone')}
+                aria-invalid={Boolean(errors.nomor_handphone)}
               />
+              {renderFieldError('nomor_handphone')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="nomor_telepon">
               <label className="text-sm font-medium">Nomor Telepon</label>
               <Input
                 placeholder="021xxxxxxxx"
+                inputMode="tel"
+                pattern="[0-9]*"
+                maxLength={13}
                 value={formData.nomor_telepon}
                 onChange={(e) =>
-                  setFormData({ ...formData, nomor_telepon: e.target.value })
+                  updateField(
+                    'nomor_telepon',
+                    sanitizeDigits(e.target.value, 13),
+                  )
                 }
+                onBlur={() => validateSingleField('nomor_telepon')}
+                aria-invalid={Boolean(errors.nomor_telepon)}
               />
+              {renderFieldError('nomor_telepon')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="email">
               <label className="text-sm font-medium">Email</label>
               <Input
                 type="email"
                 placeholder="email@contoh.com"
                 value={formData.email}
-                onChange={(e) =>
-                  setFormData({ ...formData, email: e.target.value })
-                }
+                onChange={(e) => updateField('email', e.target.value)}
+                onBlur={() => validateSingleField('email')}
+                aria-invalid={Boolean(errors.email)}
               />
+              {renderFieldError('email')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="sosial_media">
               <label className="text-sm font-medium">Sosial Media</label>
               <Input
                 placeholder="Username sosial media"
+                maxLength={100}
                 value={formData.sosial_media}
-                onChange={(e) =>
-                  setFormData({ ...formData, sosial_media: e.target.value })
-                }
+                onChange={(e) => updateField('sosial_media', e.target.value)}
+                onBlur={() => validateSingleField('sosial_media')}
+                aria-invalid={Boolean(errors.sosial_media)}
               />
+              {renderFieldError('sosial_media')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="kategori_datul">
               <label className="text-sm font-medium">Kategori Datul</label>
               <Input
                 placeholder="Kategori datul"
+                maxLength={50}
                 value={formData.kategori_datul}
-                onChange={(e) =>
-                  setFormData({ ...formData, kategori_datul: e.target.value })
-                }
+                onChange={(e) => updateField('kategori_datul', e.target.value)}
+                onBlur={() => validateSingleField('kategori_datul')}
+                aria-invalid={Boolean(errors.kategori_datul)}
               />
+              {renderFieldError('kategori_datul')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="media_datul">
               <label className="text-sm font-medium">Media Datul</label>
               <Input
                 placeholder="Media datul"
+                maxLength={50}
                 value={formData.media_datul}
-                onChange={(e) =>
-                  setFormData({ ...formData, media_datul: e.target.value })
-                }
+                onChange={(e) => updateField('media_datul', e.target.value)}
+                onBlur={() => validateSingleField('media_datul')}
+                aria-invalid={Boolean(errors.media_datul)}
               />
+              {renderFieldError('media_datul')}
             </div>
-            <div className="space-y-2 md:col-span-2">
+            <div className="space-y-2 md:col-span-2" data-field="alamat">
               <label className="text-sm font-medium">Alamat *</label>
               <Input
                 placeholder="Nama jalan"
+                maxLength={500}
                 value={formData.alamat}
-                onChange={(e) =>
-                  setFormData({ ...formData, alamat: e.target.value })
-                }
+                onChange={(e) => updateField('alamat', e.target.value)}
+                onBlur={() => validateSingleField('alamat')}
+                aria-invalid={Boolean(errors.alamat)}
                 required
               />
+              {renderFieldError('alamat')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="rt">
               <label className="text-sm font-medium">RT</label>
               <Input
                 placeholder="001"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={3}
                 value={formData.rt}
                 onChange={(e) =>
-                  setFormData({ ...formData, rt: e.target.value })
+                  updateField('rt', sanitizeDigits(e.target.value, 3))
                 }
+                onBlur={() => validateSingleField('rt')}
+                aria-invalid={Boolean(errors.rt)}
               />
+              {renderFieldError('rt')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="rw">
               <label className="text-sm font-medium">RW</label>
               <Input
                 placeholder="001"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={3}
                 value={formData.rw}
                 onChange={(e) =>
-                  setFormData({ ...formData, rw: e.target.value })
+                  updateField('rw', sanitizeDigits(e.target.value, 3))
                 }
+                onBlur={() => validateSingleField('rw')}
+                aria-invalid={Boolean(errors.rw)}
               />
+              {renderFieldError('rw')}
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Provinsi</label>
@@ -809,15 +989,21 @@ export function MemberForm({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="kode_pos">
               <label className="text-sm font-medium">Kode Pos</label>
               <Input
                 placeholder="12345"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={5}
                 value={formData.kode_pos}
                 onChange={(e) =>
-                  setFormData({ ...formData, kode_pos: e.target.value })
+                  updateField('kode_pos', sanitizeDigits(e.target.value, 5))
                 }
+                onBlur={() => validateSingleField('kode_pos')}
+                aria-invalid={Boolean(errors.kode_pos)}
               />
+              {renderFieldError('kode_pos')}
             </div>
           </div>
         </div>
@@ -829,19 +1015,23 @@ export function MemberForm({
             Data Keuangan
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="besaran_iuran">
               <label className="text-sm font-medium">Besaran Iuran</label>
               <Input
                 type="number"
+                min={0}
+                inputMode="numeric"
                 placeholder="0"
                 value={formData.besaran_iuran}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    besaran_iuran: parseFloat(e.target.value) || 0,
-                  })
-                }
+                onChange={(e) => {
+                  const val =
+                    e.target.value === '' ? 0 : parseFloat(e.target.value);
+                  updateField('besaran_iuran', Number.isNaN(val) ? 0 : val);
+                }}
+                onBlur={() => validateSingleField('besaran_iuran')}
+                aria-invalid={Boolean(errors.besaran_iuran)}
               />
+              {renderFieldError('besaran_iuran')}
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">
@@ -850,10 +1040,7 @@ export function MemberForm({
               <Select
                 value={formData.form_kesediaan_iuran ? 'true' : 'false'}
                 onValueChange={(value) =>
-                  setFormData({
-                    ...formData,
-                    form_kesediaan_iuran: value === 'true',
-                  })
+                  updateField('form_kesediaan_iuran', value === 'true')
                 }
               >
                 <SelectTrigger>
@@ -865,25 +1052,33 @@ export function MemberForm({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="nama_bank">
               <label className="text-sm font-medium">Nama Bank</label>
               <Input
                 placeholder="Nama bank"
+                maxLength={100}
                 value={formData.nama_bank}
-                onChange={(e) =>
-                  setFormData({ ...formData, nama_bank: e.target.value })
-                }
+                onChange={(e) => updateField('nama_bank', e.target.value)}
+                onBlur={() => validateSingleField('nama_bank')}
+                aria-invalid={Boolean(errors.nama_bank)}
               />
+              {renderFieldError('nama_bank')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="norek_bank">
               <label className="text-sm font-medium">Nomor Rekening</label>
               <Input
-                placeholder="Nomor rekening"
+                placeholder="8–16 digit angka"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={16}
                 value={formData.norek_bank}
                 onChange={(e) =>
-                  setFormData({ ...formData, norek_bank: e.target.value })
+                  updateField('norek_bank', sanitizeDigits(e.target.value, 16))
                 }
+                onBlur={() => validateSingleField('norek_bank')}
+                aria-invalid={Boolean(errors.norek_bank)}
               />
+              {renderFieldError('norek_bank')}
             </div>
           </div>
         </div>
@@ -900,7 +1095,7 @@ export function MemberForm({
               <Select
                 value={formData.status_bpjs ? 'true' : 'false'}
                 onValueChange={(value) =>
-                  setFormData({ ...formData, status_bpjs: value === 'true' })
+                  updateField('status_bpjs', value === 'true')
                 }
               >
                 <SelectTrigger>
@@ -912,22 +1107,24 @@ export function MemberForm({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="bpjs_kelas">
               <label className="text-sm font-medium">Kelas BPJS</label>
               <Input
                 placeholder="Kelas BPJS"
+                maxLength={10}
                 value={formData.bpjs_kelas}
-                onChange={(e) =>
-                  setFormData({ ...formData, bpjs_kelas: e.target.value })
-                }
+                onChange={(e) => updateField('bpjs_kelas', e.target.value)}
+                onBlur={() => validateSingleField('bpjs_kelas')}
+                aria-invalid={Boolean(errors.bpjs_kelas)}
               />
+              {renderFieldError('bpjs_kelas')}
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Insentif BPJS</label>
               <Select
                 value={formData.bpjs_insentif ? 'true' : 'false'}
                 onValueChange={(value) =>
-                  setFormData({ ...formData, bpjs_insentif: value === 'true' })
+                  updateField('bpjs_insentif', value === 'true')
                 }
               >
                 <SelectTrigger>
@@ -949,40 +1146,42 @@ export function MemberForm({
             Bantuan Sosial
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="kategori_bantuan">
               <label className="text-sm font-medium">Kategori Bantuan</label>
               <Input
                 placeholder="Kategori bantuan"
+                maxLength={50}
                 value={formData.kategori_bantuan}
                 onChange={(e) =>
-                  setFormData({ ...formData, kategori_bantuan: e.target.value })
+                  updateField('kategori_bantuan', e.target.value)
                 }
+                onBlur={() => validateSingleField('kategori_bantuan')}
+                aria-invalid={Boolean(errors.kategori_bantuan)}
               />
+              {renderFieldError('kategori_bantuan')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="tanggal_terima_bantuan">
               <label className="text-sm font-medium">
                 Tanggal Terima Bantuan
               </label>
               <Input
                 type="date"
+                max={today}
                 value={formData.tanggal_terima_bantuan}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    tanggal_terima_bantuan: e.target.value,
-                  })
+                  updateField('tanggal_terima_bantuan', e.target.value)
                 }
+                onBlur={() => validateSingleField('tanggal_terima_bantuan')}
+                aria-invalid={Boolean(errors.tanggal_terima_bantuan)}
               />
+              {renderFieldError('tanggal_terima_bantuan')}
             </div>
             <div className="space-y-2">
               <FileUpload
                 label="Gambar Kondisi Tempat Tinggal"
                 value={formData.gambar_kondisi_tempat_tinggal || ''}
                 onChange={(url) =>
-                  setFormData({
-                    ...formData,
-                    gambar_kondisi_tempat_tinggal: url,
-                  })
+                  updateField('gambar_kondisi_tempat_tinggal', url)
                 }
                 bucket="anggota"
                 folder="gambar-kondisi-tempat-tinggal"
@@ -999,55 +1198,60 @@ export function MemberForm({
             Data Mutasi
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="alasan_mutasi">
               <label className="text-sm font-medium">Alasan Mutasi</label>
               <Input
                 placeholder="Alasan mutasi"
+                maxLength={500}
                 value={formData.alasan_mutasi}
-                onChange={(e) =>
-                  setFormData({ ...formData, alasan_mutasi: e.target.value })
-                }
+                onChange={(e) => updateField('alasan_mutasi', e.target.value)}
+                onBlur={() => validateSingleField('alasan_mutasi')}
+                aria-invalid={Boolean(errors.alasan_mutasi)}
               />
+              {renderFieldError('alasan_mutasi')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="tanggal_mutasi">
               <label className="text-sm font-medium">Tanggal Mutasi</label>
               <Input
                 type="date"
                 value={formData.tanggal_mutasi}
-                onChange={(e) =>
-                  setFormData({ ...formData, tanggal_mutasi: e.target.value })
-                }
+                onChange={(e) => updateField('tanggal_mutasi', e.target.value)}
+                onBlur={() => validateSingleField('tanggal_mutasi')}
+                aria-invalid={Boolean(errors.tanggal_mutasi)}
               />
+              {renderFieldError('tanggal_mutasi')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="cabang_pengajuan_mutasi">
               <label className="text-sm font-medium">
                 Cabang Pengajuan Mutasi
               </label>
               <Input
                 placeholder="Cabang pengajuan"
+                maxLength={100}
                 value={formData.cabang_pengajuan_mutasi}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    cabang_pengajuan_mutasi: e.target.value,
-                  })
+                  updateField('cabang_pengajuan_mutasi', e.target.value)
                 }
+                onBlur={() => validateSingleField('cabang_pengajuan_mutasi')}
+                aria-invalid={Boolean(errors.cabang_pengajuan_mutasi)}
               />
+              {renderFieldError('cabang_pengajuan_mutasi')}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2" data-field="pusat_pengesahan_mutasi">
               <label className="text-sm font-medium">
                 Pusat Pengesahan Mutasi
               </label>
               <Input
                 placeholder="Pusat pengesahan"
+                maxLength={100}
                 value={formData.pusat_pengesahan_mutasi}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    pusat_pengesahan_mutasi: e.target.value,
-                  })
+                  updateField('pusat_pengesahan_mutasi', e.target.value)
                 }
+                onBlur={() => validateSingleField('pusat_pengesahan_mutasi')}
+                aria-invalid={Boolean(errors.pusat_pengesahan_mutasi)}
               />
+              {renderFieldError('pusat_pengesahan_mutasi')}
             </div>
           </div>
         </div>

@@ -36,17 +36,46 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
   const [tanggalMulai, setTanggalMulai] = useState(
     new Date().toISOString().split('T')[0]
   );
+  const [errors, setErrors] = useState<{
+    anggotaId?: string;
+    hubungan?: string;
+    tanggalMulai?: string;
+  }>({});
+
+  const today = new Date().toISOString().split('T')[0];
 
   const createNikMasterMutation = useCreateNikMaster();
   const createKepemilikanMutation = useCreateNikKepemilikan();
 
+  const validate = () => {
+    const next: typeof errors = {};
+    const trimmedName = anggotaId.trim();
+    if (!trimmedName) {
+      next.anggotaId = 'Nama ahli waris wajib diisi';
+    } else if (trimmedName.length < 2) {
+      next.anggotaId = 'Nama ahli waris minimal 2 karakter';
+    }
+    if (!hubungan) {
+      next.hubungan = 'Hubungan wajib dipilih';
+    }
+    if (!tanggalMulai) {
+      next.tanggalMulai = 'Tanggal mulai wajib diisi';
+    } else if (tanggalMulai > today) {
+      next.tanggalMulai = 'Tanggal mulai tidak boleh di masa depan';
+    }
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
   const handleSubmit = async () => {
-    if (!anggota || !anggotaId || !hubungan || !tanggalMulai) {
+    if (!anggota || !validate()) {
       toast.error('Data tidak lengkap', {
-        description: 'Silakan isi nama ahli waris, hubungan, dan tanggal mulai',
+        description: 'Mohon periksa kembali isian yang ditandai merah',
       });
       return;
     }
+
+    const trimmedName = anggotaId.trim();
 
     try {
       // Step 1: Create NIK Master
@@ -61,7 +90,7 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
       // Step 2: Create NIK Kepemilikan
       await createKepemilikanMutation.mutateAsync({
         nik_id: nikMasterResult.data.id,
-        anggota_id: anggotaId,
+        anggota_id: trimmedName,
         hubungan,
         status: 'aktif',
         tanggal_mulai: tanggalMulai,
@@ -69,7 +98,7 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
       });
 
       toast.success('NIK berhasil diwariskan', {
-        description: `NIK ${anggota.nik} telah diwariskan kepada ${anggotaId}`,
+        description: `NIK ${anggota.nik} telah diwariskan kepada ${trimmedName}`,
       });
 
       handleClose();
@@ -84,7 +113,8 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
   const handleClose = () => {
     setAnggotaId('');
     setHubungan('');
-    setTanggalMulai(new Date().toISOString().split('T')[0]);
+    setTanggalMulai(today);
+    setErrors({});
     onClose();
   };
 
@@ -137,24 +167,41 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
 
             {/* Ahli Waris - Free text for dummy */}
             <div className="space-y-2">
-              <Label htmlFor="ahli_waris">Nama Ahli Waris</Label>
+              <Label htmlFor="ahli_waris">Nama Ahli Waris *</Label>
               <Input
                 id="ahli_waris"
                 type="text"
+                maxLength={255}
                 placeholder="Masukkan nama ahli waris"
                 value={anggotaId}
-                onChange={(e) => setAnggotaId(e.target.value)}
+                onChange={(e) => {
+                  setAnggotaId(e.target.value);
+                  if (errors.anggotaId) setErrors((p) => ({ ...p, anggotaId: undefined }));
+                }}
+                aria-invalid={Boolean(errors.anggotaId)}
               />
-              <p className="text-xs text-muted-foreground">
-                Masukkan nama lengkap ahli waris yang akan mewarisi NIK ini
-              </p>
+              {errors.anggotaId ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {errors.anggotaId}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Masukkan nama lengkap ahli waris yang akan mewarisi NIK ini
+                </p>
+              )}
             </div>
 
             {/* Hubungan */}
             <div className="space-y-2">
-              <Label htmlFor="hubungan">Hubungan</Label>
-              <Select value={hubungan} onValueChange={setHubungan}>
-                <SelectTrigger id="hubungan">
+              <Label htmlFor="hubungan">Hubungan *</Label>
+              <Select
+                value={hubungan}
+                onValueChange={(value) => {
+                  setHubungan(value);
+                  if (errors.hubungan) setErrors((p) => ({ ...p, hubungan: undefined }));
+                }}
+              >
+                <SelectTrigger id="hubungan" aria-invalid={Boolean(errors.hubungan)}>
                   <SelectValue placeholder="Pilih hubungan" />
                 </SelectTrigger>
                 <SelectContent>
@@ -165,21 +212,38 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
                   <SelectItem value="anak_3">Anak 3</SelectItem>
                 </SelectContent>
               </Select>
+              {errors.hubungan && (
+                <p className="text-xs text-destructive" role="alert">
+                  {errors.hubungan}
+                </p>
+              )}
             </div>
 
             {/* Tanggal Mulai */}
             <div className="space-y-2">
-              <Label htmlFor="tanggal_mulai">Tanggal Mulai Mewarisi</Label>
+              <Label htmlFor="tanggal_mulai">Tanggal Mulai Mewarisi *</Label>
               <Input
                 id="tanggal_mulai"
                 type="date"
                 value={tanggalMulai}
-                onChange={(e) => setTanggalMulai(e.target.value)}
-                max={new Date().toISOString().split('T')[0]}
+                onChange={(e) => {
+                  setTanggalMulai(e.target.value);
+                  if (errors.tanggalMulai) {
+                    setErrors((p) => ({ ...p, tanggalMulai: undefined }));
+                  }
+                }}
+                max={today}
+                aria-invalid={Boolean(errors.tanggalMulai)}
               />
-              <p className="text-xs text-muted-foreground">
-                Tanggal ketika ahli waris mulai mewarisi NIK
-              </p>
+              {errors.tanggalMulai ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {errors.tanggalMulai}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Tanggal ketika ahli waris mulai mewarisi NIK
+                </p>
+              )}
             </div>
           </div>
 
@@ -205,7 +269,7 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
           </DialogClose>
           <Button
             onClick={handleSubmit}
-            disabled={!anggotaId || !hubungan || !tanggalMulai || isLoading}
+            disabled={isLoading}
           >
             {isLoading ? (
               <>

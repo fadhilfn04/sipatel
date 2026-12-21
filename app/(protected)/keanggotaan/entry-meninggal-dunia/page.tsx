@@ -422,6 +422,7 @@ export default function EntryMeninggalDuniaPage() {
                     <Input
                       id="tanggal_meninggal"
                       type="date"
+                      max={new Date().toISOString().slice(0, 10)}
                       value={tanggalMeninggal}
                       onChange={(e) => {
                         setTanggalMeninggal(e.target.value);

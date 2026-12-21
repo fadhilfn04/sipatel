@@ -2,6 +2,7 @@ import { Fragment, useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { X } from 'lucide-react';
 import { DanaSosial, CreateDanaSosialInput, Anggota, JenisBantuan } from '@/lib/supabase';
+import { sanitizeDigits, sanitizePhone } from '@/lib/utils/member-form-validation';
 import {
   Dialog,
   DialogContent,
@@ -155,7 +156,7 @@ export function DanaSosialFormModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-6">
+        <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-6" noValidate>
           {/* Data Pemohon Section */}
           <div className="space-y-4">
             <div>
@@ -197,10 +198,18 @@ export function DanaSosialFormModal({
                 <Input
                   id="nama_pemohon"
                   placeholder="Masukkan nama pemohon"
-                  {...register('nama_pemohon', { required: 'Nama pemohon wajib diisi' })}
+                  maxLength={255}
+                  aria-invalid={Boolean(errors.nama_pemohon)}
+                  {...register('nama_pemohon', {
+                    required: 'Nama pemohon wajib diisi',
+                    validate: (v) =>
+                      v.trim().length >= 2 || 'Nama pemohon minimal 2 karakter',
+                  })}
                 />
                 {errors.nama_pemohon && (
-                  <p className="text-sm text-red-500">{errors.nama_pemohon.message}</p>
+                  <p className="text-xs text-destructive" role="alert">
+                    {errors.nama_pemohon.message}
+                  </p>
                 )}
               </div>
 
@@ -208,9 +217,24 @@ export function DanaSosialFormModal({
                 <Label htmlFor="nikap_pemohon">NIKAP</Label>
                 <Input
                   id="nikap_pemohon"
-                  placeholder="Masukkan NIKAP"
-                  {...register('nikap_pemohon')}
+                  placeholder="Masukkan NIKAP (hanya angka)"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={16}
+                  aria-invalid={Boolean(errors.nikap_pemohon)}
+                  {...register('nikap_pemohon', {
+                    onChange: (e) => {
+                      e.target.value = sanitizeDigits(e.target.value, 16);
+                    },
+                    validate: (v) =>
+                      !v || /^\d{6,16}$/.test(v) || 'NIKAP harus 6–16 digit angka',
+                  })}
                 />
+                {errors.nikap_pemohon && (
+                  <p className="text-xs text-destructive" role="alert">
+                    {errors.nikap_pemohon.message}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -220,10 +244,16 @@ export function DanaSosialFormModal({
                 <Input
                   id="hubungan_pemohon"
                   placeholder="Contoh: Sendiri, Istri, Suami, Anak"
-                  {...register('hubungan_pemohon', { required: 'Hubungan pemohon wajib diisi' })}
+                  maxLength={100}
+                  aria-invalid={Boolean(errors.hubungan_pemohon)}
+                  {...register('hubungan_pemohon', {
+                    required: 'Hubungan pemohon wajib diisi',
+                  })}
                 />
                 {errors.hubungan_pemohon && (
-                  <p className="text-sm text-red-500">{errors.hubungan_pemohon.message}</p>
+                  <p className="text-xs text-destructive" role="alert">
+                    {errors.hubungan_pemohon.message}
+                  </p>
                 )}
               </div>
 
@@ -233,11 +263,24 @@ export function DanaSosialFormModal({
                 </Label>
                 <Input
                   id="no_telepon"
-                  placeholder="Masukkan nomor telepon"
-                  {...register('no_telepon', { required: 'Nomor telepon wajib diisi' })}
+                  placeholder="08xxxxxxxxxx"
+                  inputMode="tel"
+                  maxLength={15}
+                  aria-invalid={Boolean(errors.no_telepon)}
+                  {...register('no_telepon', {
+                    required: 'Nomor telepon wajib diisi',
+                    onChange: (e) => {
+                      e.target.value = sanitizePhone(e.target.value, 15);
+                    },
+                    validate: (v) =>
+                      /^(\+62|62|0)\d{7,13}$/.test(v) ||
+                      'Nomor telepon tidak valid (awali 0, 62, atau +62)',
+                  })}
                 />
                 {errors.no_telepon && (
-                  <p className="text-sm text-red-500">{errors.no_telepon.message}</p>
+                  <p className="text-xs text-destructive" role="alert">
+                    {errors.no_telepon.message}
+                  </p>
                 )}
               </div>
             </div>
@@ -280,14 +323,20 @@ export function DanaSosialFormModal({
                 <Input
                   id="jumlah_diajukan"
                   type="number"
+                  min={1}
+                  inputMode="numeric"
                   placeholder="0"
+                  aria-invalid={Boolean(errors.jumlah_diajukan)}
                   {...register('jumlah_diajukan', {
+                    valueAsNumber: true,
                     required: 'Jumlah diajukan wajib diisi',
-                    min: { value: 0, message: 'Jumlah tidak boleh negatif' },
+                    min: { value: 1, message: 'Jumlah diajukan harus lebih dari 0' },
                   })}
                 />
                 {errors.jumlah_diajukan && (
-                  <p className="text-sm text-red-500">{errors.jumlah_diajukan.message}</p>
+                  <p className="text-xs text-destructive" role="alert">
+                    {errors.jumlah_diajukan.message}
+                  </p>
                 )}
               </div>
             </div>
@@ -342,8 +391,11 @@ export function DanaSosialFormModal({
                   <Input
                     id="jumlah_disetujui"
                     type="number"
+                    min={0}
+                    inputMode="numeric"
                     placeholder="0"
                     {...register('jumlah_disetujui' as any, {
+                      valueAsNumber: true,
                       min: { value: 0, message: 'Jumlah tidak boleh negatif' },
                     })}
                   />
@@ -396,9 +448,24 @@ export function DanaSosialFormModal({
                 <Label htmlFor="rekening_tujuan">Rekening Tujuan</Label>
                 <Input
                   id="rekening_tujuan"
-                  placeholder="Masukkan nomor rekening"
-                  {...register('rekening_tujuan' as any)}
+                  placeholder="8–16 digit angka"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={16}
+                  aria-invalid={Boolean(errors.rekening_tujuan)}
+                  {...register('rekening_tujuan' as any, {
+                    onChange: (e) => {
+                      e.target.value = sanitizeDigits(e.target.value, 16);
+                    },
+                    validate: (v: string) =>
+                      !v || /^\d{8,16}$/.test(v) || 'Nomor rekening harus 8–16 digit angka',
+                  })}
                 />
+                {errors.rekening_tujuan && (
+                  <p className="text-xs text-destructive" role="alert">
+                    {(errors.rekening_tujuan as any).message}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
