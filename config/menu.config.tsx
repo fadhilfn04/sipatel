@@ -348,10 +348,10 @@ export const MENU_SIDEBAR: MenuConfig = [
       {
         // Pusat monitoring & riwayat pewarisan NIK pensiunan (aksi pewarisan
         // dilakukan kontekstual dari detail anggota meninggal di Pengelolaan Data).
-        title: 'Pewarasan NIK',
-        path: '/keanggotaan/pewarasan-nik',
+        title: 'Pewarisan NIK',
+        path: '/keanggotaan/pewarisan-nik',
         icon: Users,
-        permissions: [PERMISSIONS.VIEW_KEANGGOTAAN],
+        permissions: [PERMISSIONS.MANAGE_KEANGGOTAAN],
       },
       {
         // Pengakhiran keanggotaan (anggota berhenti) — pengajuan oleh PC,

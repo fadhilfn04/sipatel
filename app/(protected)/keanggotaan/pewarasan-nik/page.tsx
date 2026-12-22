@@ -58,7 +58,7 @@ import {
 import { useNikKepemilikanList } from '@/lib/hooks/use-nik-inheritance-api';
 import { toast } from 'sonner';
 
-export default function PewarasanNikPage() {
+export default function PewarisanNikPage() {
   // State
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -298,7 +298,7 @@ export default function PewarasanNikPage() {
     <Fragment>
       <Container>
         <Toolbar>
-          <ToolbarHeading title="Pewarasan NIK" description="Kelola pewarisan NIK pensiunan" />
+          <ToolbarHeading title="Pewarisan NIK" description="Kelola pewarisan NIK pensiunan" />
           <ToolbarActions />
         </Toolbar>
       </Container>

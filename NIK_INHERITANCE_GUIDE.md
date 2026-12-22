@@ -166,7 +166,7 @@ Menyimpan riwayat kepemilikan NIK:
 8. `app/api/nik-master/route.ts` - API endpoints
 9. `app/api/nik-master/[id]/route.ts` - API detail endpoint
 10. `app/api/nik-kepemilikan/route.ts` - API kepemilikan endpoint
-11. `app/(protected)/keanggotaan/pewarasan-nik/page.tsx` - Management page
+11. `app/(protected)/keanggotaan/pewarisan-nik/page.tsx` - Management page
 
 ### **Database Migration**:
 ```bash
