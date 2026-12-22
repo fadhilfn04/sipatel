@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Users, Calendar, CheckCircle, Loader2 } from 'lucide-react';
+import { Users, Calendar, CheckCircle, Loader2, Search, X } from 'lucide-react';
 import {
   Dialog,
   DialogBody,
@@ -22,6 +22,8 @@ import {
 } from '@/components/ui/select';
 import { Anggota } from '@/lib/supabase';
 import { useCreateNikMaster, useCreateNikKepemilikan } from '@/lib/hooks/use-nik-inheritance-api';
+import { useAnggotaList } from '@/lib/hooks/use-anggota-api';
+import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 
 interface WariskanNikModalProps {
@@ -32,6 +34,8 @@ interface WariskanNikModalProps {
 
 export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalProps) {
   const [anggotaId, setAnggotaId] = useState('');
+  const [selectedHeir, setSelectedHeir] = useState<Anggota | null>(null);
+  const [heirSearch, setHeirSearch] = useState('');
   const [hubungan, setHubungan] = useState('');
   const [tanggalMulai, setTanggalMulai] = useState(
     new Date().toISOString().split('T')[0]
@@ -43,6 +47,16 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
   }>({});
 
   const today = new Date().toISOString().split('T')[0];
+
+  const { data: heirCandidatesData, isLoading: heirSearchLoading } =
+    useAnggotaList({
+      search: heirSearch.trim(),
+      page: 1,
+      limit: 8,
+    });
+  const heirCandidates = (heirCandidatesData?.data || []).filter(
+    (m) => m.id !== anggota?.id,
+  );
 
   const createNikMasterMutation = useCreateNikMaster();
   const createKepemilikanMutation = useCreateNikKepemilikan();
@@ -85,12 +99,15 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
 
       const nikMasterResult = await createNikMasterMutation.mutateAsync({
         nik: anggota.nik,
+        reuse_if_exists: true,
       });
 
       // Step 2: Create NIK Kepemilikan
       await createKepemilikanMutation.mutateAsync({
         nik_id: nikMasterResult.data.id,
         anggota_id: trimmedName,
+        pewaris_anggota_id: anggota.id,
+        ahli_waris_anggota_id: selectedHeir?.id || null,
         hubungan,
         status: 'aktif',
         tanggal_mulai: tanggalMulai,
@@ -112,6 +129,8 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
 
   const handleClose = () => {
     setAnggotaId('');
+    setSelectedHeir(null);
+    setHeirSearch('');
     setHubungan('');
     setTanggalMulai(today);
     setErrors({});
@@ -165,7 +184,88 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
           <div className="space-y-4">
             <h4 className="text-sm font-semibold">Data Pewarisan</h4>
 
-            {/* Ahli Waris - Free text for dummy */}
+            {/* Ahli Waris - opsional tautkan ke data anggota, atau isi manual */}
+            <div className="space-y-2">
+              <Label>Pilih dari Data Anggota (Opsional)</Label>
+              {selectedHeir ? (
+                <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">
+                      {selectedHeir.nama_anggota}
+                    </p>
+                    <p className="text-xs text-muted-foreground font-mono">
+                      NIK: {selectedHeir.nik} • {selectedHeir.nama_cabang}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Badge variant="success" appearance="ghost" className="text-xs">
+                      Tertaut
+                    </Badge>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      mode="icon"
+                      className="h-7 w-7"
+                      onClick={() => setSelectedHeir(null)}
+                      title="Lepas tautan anggota"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      placeholder="Cari nama atau NIK anggota ahli waris..."
+                      value={heirSearch}
+                      onChange={(e) => setHeirSearch(e.target.value)}
+                      className="ps-9"
+                    />
+                  </div>
+                  {heirSearch.trim().length > 0 && (
+                    <div className="max-h-40 overflow-y-auto rounded-md border bg-background divide-y">
+                      {heirSearchLoading ? (
+                        <p className="px-3 py-2 text-xs text-muted-foreground">
+                          Mencari anggota...
+                        </p>
+                      ) : heirCandidates.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-muted-foreground">
+                          Anggota tidak ditemukan — Anda tetap dapat mengisi nama
+                          ahli waris secara manual di bawah.
+                        </p>
+                      ) : (
+                        heirCandidates.map((candidate) => (
+                          <button
+                            key={candidate.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedHeir(candidate);
+                              setAnggotaId(candidate.nama_anggota);
+                              setHeirSearch('');
+                              if (errors.anggotaId) {
+                                setErrors((p) => ({ ...p, anggotaId: undefined }));
+                              }
+                            }}
+                            className="w-full px-3 py-2 text-left hover:bg-muted/60 transition-colors"
+                          >
+                            <p className="text-sm font-medium">
+                              {candidate.nama_anggota}
+                            </p>
+                            <p className="text-xs text-muted-foreground font-mono">
+                              {candidate.nik} • {candidate.nama_cabang}
+                            </p>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2">
               <Label htmlFor="ahli_waris">Nama Ahli Waris *</Label>
               <Input
@@ -186,7 +286,8 @@ export function WariskanNikModal({ open, onClose, anggota }: WariskanNikModalPro
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Masukkan nama lengkap ahli waris yang akan mewarisi NIK ini
+                  Otomatis terisi bila memilih data anggota di atas, atau isi manual
+                  bila ahli waris belum terdaftar.
                 </p>
               )}
             </div>

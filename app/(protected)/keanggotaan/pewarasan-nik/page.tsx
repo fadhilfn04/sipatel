@@ -20,18 +20,26 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  Pencil,
-  Trash2,
   Eye,
   ChevronsLeft,
   ChevronsRight,
-  Users,
   FileText,
+  History,
 } from 'lucide-react';
 import { Card, CardFooter, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, BadgeDot } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Table,
   TableBody,
@@ -47,7 +55,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useNikMasterList, useNikKepemilikanList } from '@/lib/hooks/use-nik-inheritance-api';
+import { useNikKepemilikanList } from '@/lib/hooks/use-nik-inheritance-api';
 import { toast } from 'sonner';
 
 export default function PewarasanNikPage() {
@@ -59,13 +67,22 @@ export default function PewarasanNikPage() {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [selectedRecord, setSelectedRecord] = useState<any | null>(null);
 
-  // API hooks
-  const { data: nikMasterData, isLoading } = useNikMasterList({
-    search: searchQuery,
+  // API hooks — gunakan nik_kepemilikan agar seluruh kolom ahli waris & histori tampil akurat
+  const { data: kepemilikanData, isLoading } = useNikKepemilikanList({
+    search: searchQuery.trim() || undefined,
+    status: statusFilter,
     page: pagination.pageIndex + 1,
     limit: pagination.pageSize,
   });
+
+  // Ambil riwayat lengkap untuk NIK yang sedang dibuka di modal detail
+  const { data: historyData, isLoading: historyLoading } = useNikKepemilikanList(
+    selectedRecord
+      ? { nik_id: selectedRecord.nik_id, page: 1, limit: 100 }
+      : { page: 1, limit: 1 },
+  );
 
   // Helper functions
   const getStatusProps = (status: string) => {
@@ -90,6 +107,54 @@ export default function PewarasanNikPage() {
     return hubunganMap[hubungan] || hubungan;
   };
 
+  const handleExportCsv = () => {
+    const rows = kepemilikanData?.data || [];
+    if (rows.length === 0) {
+      toast.info('Tidak ada data untuk diekspor');
+      return;
+    }
+
+    const header = [
+      'NIK',
+      'Nama Ahli Waris',
+      'Hubungan',
+      'Status',
+      'Pemilik Aktif',
+      'Tanggal Mulai',
+      'Tanggal Selesai',
+    ];
+    const escapeCsv = (val: unknown) =>
+      `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+    const lines = [
+      header.map(escapeCsv).join(','),
+      ...rows.map((row: any) =>
+        [
+          row.nik_master?.nik || '',
+          row.anggota_id || '',
+          getHubunganLabel(row.hubungan),
+          getStatusProps(row.status).label,
+          row.is_current ? 'Ya' : 'Tidak',
+          row.tanggal_mulai || '',
+          row.tanggal_selesai || 'Sekarang',
+        ]
+          .map(escapeCsv)
+          .join(','),
+      ),
+    ];
+
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `pewarisan-nik-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success('Data pewarisan NIK berhasil diekspor');
+  };
+
   // Table columns
   const columns = useMemo<ColumnDef<any>[]>(
     () => [
@@ -109,8 +174,19 @@ export default function PewarasanNikPage() {
         accessorKey: 'nama_anggota',
         header: 'NAMA AHLI WARIS',
         cell: ({ row }) => (
-          <div className="font-medium text-xs sm:text-sm">
-            {row.original.anggota_id || '-'}
+          <div>
+            <div className="font-medium text-xs sm:text-sm">
+              {row.original.ahli_waris_anggota?.nama_anggota || row.original.anggota_id || '-'}
+            </div>
+            {row.original.ahli_waris_anggota ? (
+              <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                Tertaut ke data anggota
+              </div>
+            ) : (
+              <div className="text-[11px] text-muted-foreground">
+                Belum tertaut anggota
+              </div>
+            )}
           </div>
         ),
       },
@@ -191,18 +267,10 @@ export default function PewarasanNikPage() {
               variant="dim"
               size="sm"
               className="h-6 w-6 sm:h-7 sm:w-7"
-              title="Lihat Detail"
+              title="Lihat Riwayat Pewarisan"
+              onClick={() => setSelectedRecord(row.original)}
             >
               <Eye className="h-3 w-3 sm:h-4 sm:w-4" />
-            </Button>
-            <Button
-              mode="icon"
-              variant="dim"
-              size="sm"
-              className="h-6 w-6 sm:h-7 sm:w-7"
-              title="Edit"
-            >
-              <Pencil className="h-3 w-3 sm:h-4 sm:w-4" />
             </Button>
           </div>
         ),
@@ -213,8 +281,8 @@ export default function PewarasanNikPage() {
 
   const table = useReactTable({
     columns,
-    data: nikMasterData?.data || [],
-    pageCount: nikMasterData?.pagination?.totalPages || 1,
+    data: kepemilikanData?.data || [],
+    pageCount: kepemilikanData?.pagination?.totalPages || 1,
     getRowId: (row: any) => row.id,
     state: { pagination, sorting },
     onPaginationChange: setPagination,
@@ -224,7 +292,7 @@ export default function PewarasanNikPage() {
     manualPagination: true,
   });
 
-  const totalCount = nikMasterData?.pagination?.total || 0;
+  const totalCount = kepemilikanData?.pagination?.total || 0;
 
   return (
     <Fragment>
@@ -244,9 +312,12 @@ export default function PewarasanNikPage() {
                 <div className="relative">
                   <Search className="size-4 text-muted-foreground absolute start-3 top-1/2 -translate-y-1/2" />
                   <Input
-                    placeholder="Cari NIK atau nama..."
+                    placeholder="Cari NIK atau nama ahli waris..."
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+                    }}
                     className="ps-9 w-full sm:w-64"
                   />
                   {searchQuery.length > 0 && (
@@ -284,15 +355,14 @@ export default function PewarasanNikPage() {
 
               {/* Actions */}
               <div className="flex items-center gap-2 w-full sm:w-auto">
-                <Button variant="outline" className="flex-1 sm:flex-none">
+                <Button
+                  variant="outline"
+                  className="flex-1 sm:flex-none"
+                  onClick={handleExportCsv}
+                >
                   <FileText className="h-4 w-4 mr-1 sm:mr-2" />
                   <span className="hidden sm:inline">Export Data</span>
                   <span className="sm:hidden">Ekspor</span>
-                </Button>
-                <Button className="flex-1 sm:flex-none">
-                  <Users className="h-4 w-4 mr-1 sm:mr-2" />
-                  <span className="hidden sm:inline ml-1">Tambah Pewarisan</span>
-                  <span className="sm:hidden ml-1">Tambah</span>
                 </Button>
               </div>
             </div>
@@ -398,6 +468,99 @@ export default function PewarasanNikPage() {
           </CardFooter>
         </Card>
       </Container>
+
+      {/* Dialog Detail & Riwayat Pewarisan */}
+      <Dialog
+        open={Boolean(selectedRecord)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRecord(null);
+        }}
+      >
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <History className="h-5 w-5" />
+              Riwayat Pewarisan NIK
+            </DialogTitle>
+            <DialogDescription>
+              NIK{' '}
+              <span className="font-mono font-semibold text-foreground">
+                {selectedRecord?.nik_master?.nik || '-'}
+              </span>{' '}
+              tetap sama dan tidak berubah saat diwariskan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
+            {historyLoading ? (
+              <p className="text-sm text-muted-foreground">Memuat riwayat...</p>
+            ) : (historyData?.data || []).length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Belum ada riwayat kepemilikan untuk NIK ini.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {(historyData?.data || []).map((item: any) => {
+                  const statusProps = getStatusProps(item.status);
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                    >
+                      <div>
+                        <p className="text-sm font-medium">
+                          {item.ahli_waris_anggota?.nama_anggota || item.anggota_id || '-'}
+                          {item.ahli_waris_anggota && (
+                            <Badge variant="secondary" appearance="ghost" className="ml-2 text-xs">
+                              Tertaut Anggota
+                            </Badge>
+                          )}
+                          {item.is_current && (
+                            <Badge variant="success" appearance="ghost" className="ml-2 text-xs">
+                              Pemilik Aktif
+                            </Badge>
+                          )}
+                        </p>
+                        {item.pewaris_anggota && (
+                          <p className="text-xs text-muted-foreground">
+                            Pewaris asli: {item.pewaris_anggota.nama_anggota} ({item.pewaris_anggota.nik})
+                          </p>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                          Hubungan: {getHubunganLabel(item.hubungan)} •{' '}
+                          {item.tanggal_mulai
+                            ? new Date(item.tanggal_mulai).toLocaleDateString('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : '-'}{' '}
+                          s/d{' '}
+                          {item.tanggal_selesai
+                            ? new Date(item.tanggal_selesai).toLocaleDateString('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : 'Sekarang'}
+                        </p>
+                      </div>
+                      <Badge variant={statusProps.variant} appearance="ghost" className="text-xs w-fit">
+                        <BadgeDot />
+                        {statusProps.label}
+                      </Badge>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">Tutup</Button>
+            </DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Fragment>
   );
 }

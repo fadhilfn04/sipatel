@@ -3,6 +3,7 @@ import { getActorClient } from '@/lib/supabase-actor';
 import { supabaseAdmin } from '@/lib/supabase-storage';
 import { guardPermissions } from '@/lib/api-guard';
 import { PERMISSIONS } from '@/lib/rbac';
+import { assertAnggotaCabangScope } from '@/lib/server/anggota-service';
 
 // GET /api/nik-master - Get all NIK master records
 export async function GET(request: NextRequest) {
@@ -80,11 +81,38 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
+    const nik = typeof body.nik === 'string' ? body.nik.trim() : '';
+    const reuseIfExists = Boolean(body.reuse_if_exists);
 
     // Validate required fields
-    if (!body.nik) {
+    if (!nik) {
       return NextResponse.json(
-        { error: 'NIK is required' },
+        { error: 'NIK wajib diisi' },
+        { status: 400 }
+      );
+    }
+
+    // Verify original anggota exists, is deceased, and within actor's cabang scope
+    const { data: anggota } = await supabase
+      .from('anggota')
+      .select('id, nik, status_anggota, kode_cabang, nama_cabang')
+      .eq('nik', nik)
+      .is('deleted_at', null)
+      .single();
+
+    if (!anggota) {
+      return NextResponse.json(
+        { error: 'Anggota dengan NIK tersebut tidak ditemukan' },
+        { status: 404 }
+      );
+    }
+
+    const scope = await assertAnggotaCabangScope(guard.user, anggota);
+    if (!scope.allowed) return scope.error;
+
+    if (anggota.status_anggota !== 'meninggal') {
+      return NextResponse.json(
+        { error: 'Pewarisan NIK hanya diizinkan untuk anggota berstatus meninggal' },
         { status: 400 }
       );
     }
@@ -92,11 +120,17 @@ export async function POST(request: NextRequest) {
     // Check if NIK master already exists
     const { data: existingNik } = await supabase
       .from('nik_master')
-      .select('id')
-      .eq('nik', body.nik)
-      .single();
+      .select('*')
+      .eq('nik', nik)
+      .maybeSingle();
 
     if (existingNik) {
+      if (reuseIfExists) {
+        return NextResponse.json({
+          data: existingNik,
+          message: 'NIK master sudah tersedia dan digunakan kembali',
+        });
+      }
       return NextResponse.json(
         { error: 'NIK master already exists' },
         { status: 409 }
@@ -106,9 +140,7 @@ export async function POST(request: NextRequest) {
     // Create new NIK master
     const { data: newNikMaster, error } = await supabase
       .from('nik_master')
-      .insert([{
-        nik: body.nik,
-      }])
+      .insert([{ nik }])
       .select()
       .single();
 

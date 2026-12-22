@@ -1066,6 +1066,8 @@ export interface NikKepemilikan {
   id: string;
   nik_id: string;
   anggota_id: string | null;
+  pewaris_anggota_id?: string | null;
+  ahli_waris_anggota_id?: string | null;
   hubungan: string | null;
   status: StatusKepemilikanEnum;
   tanggal_mulai: string;
@@ -1073,6 +1075,9 @@ export interface NikKepemilikan {
   is_current: boolean;
   created_at: string;
   updated_at: string;
+  nik_master?: { nik: string } | null;
+  pewaris_anggota?: { id: string; nama_anggota: string; nik: string } | null;
+  ahli_waris_anggota?: { id: string; nama_anggota: string; nik: string } | null;
 }
 
 export interface NikKepemilikanWithAnggota extends NikKepemilikan {
@@ -1082,6 +1087,8 @@ export interface NikKepemilikanWithAnggota extends NikKepemilikan {
 export interface CreateNikKepemilikanInput {
   nik_id: string;
   anggota_id: string;
+  pewaris_anggota_id?: string | null;
+  ahli_waris_anggota_id?: string | null;
   hubungan?: string;
   status?: StatusKepemilikanEnum;
   tanggal_mulai: string;

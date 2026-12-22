@@ -80,7 +80,7 @@ export function useCreateNikMaster() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (data: { nik: string }) => {
+    mutationFn: async (data: { nik: string; reuse_if_exists?: boolean }) => {
       const response = await fetch('/api/nik-master', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -105,6 +105,8 @@ export function useNikKepemilikanList(params?: {
   nik_id?: string;
   anggota_id?: string;
   is_current?: boolean;
+  status?: string;
+  search?: string;
   page?: number;
   limit?: number;
 }) {
@@ -112,6 +114,8 @@ export function useNikKepemilikanList(params?: {
   if (params?.nik_id) queryParams.set('nik_id', params.nik_id);
   if (params?.anggota_id) queryParams.set('anggota_id', params.anggota_id);
   if (params?.is_current !== undefined) queryParams.set('is_current', String(params.is_current));
+  if (params?.status && params.status !== 'all') queryParams.set('status', params.status);
+  if (params?.search) queryParams.set('search', params.search);
   queryParams.set('page', String(params?.page || 1));
   queryParams.set('limit', String(params?.limit || 10));
 
