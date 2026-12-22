@@ -91,7 +91,7 @@ export function ExpandableRow({
                       <div>
                         <span className="text-muted-foreground text-xs">Hubungan</span>
                         <p className="font-medium capitalize">
-                          {inheritance.hubungan || '-'}
+                          {inheritance.hubungan ? inheritance.hubungan.replace(/_/g, ' ') : '-'}
                         </p>
                       </div>
 
@@ -120,7 +120,7 @@ export function ExpandableRow({
                             month: 'short',
                             year: 'numeric'
                           })}
-                          {inheritance.tanggal_selesai && ' - '}
+                          {' - '}
                           {inheritance.tanggal_selesai
                             ? new Date(inheritance.tanggal_selesai).toLocaleDateString('id-ID', {
                                 day: '2-digit',
