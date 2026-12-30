@@ -125,6 +125,7 @@ export function DanaKematianDetailModal({ open, onClose, claim, onRefresh }: Dan
   const [isPusatApproving, setIsPusatApproving] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' as 'success' | 'error' });
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Delivery dialog state (PC fills delivery date + uploads handover doc)
   const [showDeliveryDialog, setShowDeliveryDialog] = useState(false);
@@ -142,8 +143,12 @@ export function DanaKematianDetailModal({ open, onClose, claim, onRefresh }: Dan
   const laporanFileRef = useRef<HTMLInputElement>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ show: true, message, type });
-    setTimeout(() => setToast(t => ({ ...t, show: false })), 3500);
+    toastTimerRef.current = setTimeout(
+      () => setToast(t => ({ ...t, show: false })),
+      type === 'error' ? 8000 : 3500
+    );
   };
 
   if (!activeClaim) return null;

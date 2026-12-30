@@ -52,6 +52,11 @@ import {
   getDeathClaimPeriodExceededMessage,
   isDeathClaimWithinPeriod,
 } from '@/lib/utils/death-claim-period';
+import {
+  getTodayJakartaString,
+  isDateInFuture,
+  validateDakemDateOrder,
+} from '@/lib/utils/dakem-date-order';
 import { useCurrentUserAnggota } from '@/lib/hooks/use-anggota-api';
 import { getStatusProps } from '@/lib/workflow/dana-kematian-status';
 
@@ -406,6 +411,12 @@ export function DanaKematianFormModal({
     if (mode === 'create' && !selectedMember) {
       errors.member = 'Silakan pilih anggota terlebih dahulu';
     }
+    if (formData.tanggal_meninggal && isDateInFuture(formData.tanggal_meninggal)) {
+      errors.tanggal_meninggal = 'Tanggal meninggal tidak boleh di masa depan';
+    }
+    if (formData.cabang_tanggal_awal_terima_berkas && isDateInFuture(formData.cabang_tanggal_awal_terima_berkas)) {
+      errors.cabang_tanggal_awal_terima_berkas = 'Tanggal terima berkas tidak boleh di masa depan';
+    }
     return errors;
   };
 
@@ -413,6 +424,8 @@ export function DanaKematianFormModal({
     const errors = validateForDraft();
     if (!formData.tanggal_meninggal) {
       errors.tanggal_meninggal = 'Tanggal meninggal wajib diisi';
+    } else if (isDateInFuture(formData.tanggal_meninggal)) {
+      errors.tanggal_meninggal = 'Tanggal meninggal tidak boleh di masa depan';
     } else if (!isDeathClaimWithinPeriod(formData.tanggal_meninggal)) {
       errors.tanggal_meninggal = getDeathClaimPeriodExceededMessage();
     }
@@ -421,6 +434,22 @@ export function DanaKematianFormModal({
     }
     if (!formData.cabang_tanggal_awal_terima_berkas) {
       errors.cabang_tanggal_awal_terima_berkas = 'Tanggal terima berkas wajib diisi';
+    }
+    const dateOrderErrors = validateDakemDateOrder({
+      tanggal_meninggal: formData.tanggal_meninggal,
+      tanggal_lapor_keluarga: formData.tanggal_lapor_keluarga,
+      cabang_tanggal_awal_terima_berkas: formData.cabang_tanggal_awal_terima_berkas,
+      cabang_tanggal_kirim_ke_pusat: formData.cabang_tanggal_kirim_ke_pusat,
+      pusat_tanggal_awal_terima: formData.pusat_tanggal_awal_terima,
+      pusat_tanggal_validasi: formData.pusat_tanggal_validasi,
+      pusat_tanggal_selesai: formData.pusat_tanggal_selesai,
+      cabang_tanggal_lapor_ke_pusat: formData.cabang_tanggal_lapor_ke_pusat,
+      cabang_tanggal_serah_ke_ahli_waris: formData.cabang_tanggal_serah_ke_ahli_waris,
+    });
+    for (const dateErr of dateOrderErrors) {
+      if (!errors[dateErr.field]) {
+        errors[dateErr.field] = dateErr.message;
+      }
     }
     if (missingBerkasItems.length > 0) {
       errors.berkas = `Dokumen belum lengkap: ${missingBerkasItems.join(', ')}`;
@@ -888,6 +917,7 @@ export function DanaKematianFormModal({
                             <Input
                               type="date"
                               value={formData.cabang_tanggal_awal_terima_berkas}
+                              max={getTodayJakartaString()}
                               onChange={(e) => handleFieldChange('cabang_tanggal_awal_terima_berkas', e.target.value)}
                               required
                             />
@@ -1239,6 +1269,7 @@ export function DanaKematianFormModal({
                               <Input
                                 type="date"
                                 value={formData.tanggal_meninggal}
+                                max={getTodayJakartaString()}
                                 onChange={(e) => handleFieldChange('tanggal_meninggal', e.target.value)}
                                 required
                               />

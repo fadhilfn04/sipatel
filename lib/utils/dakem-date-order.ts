@@ -75,8 +75,41 @@ function formatDate(value: Date): string {
 }
 
 /**
+ * Mengembalikan tanggal hari ini ('YYYY-MM-DD') pada zona waktu Indonesia
+ * Barat (Asia/Jakarta, UTC+7) agar server UTC (mis. Vercel) tidak menolak
+ * tanggal hari ini bagi user di Indonesia pada pukul 00:00–07:00 WIB.
+ */
+export function getTodayJakartaString(referenceDate: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(referenceDate);
+}
+
+/** True jika tanggal ('YYYY-MM-DD') lebih besar dari hari ini (Asia/Jakarta). */
+export function isDateInFuture(
+  value: string | null | undefined,
+  referenceDate: Date = new Date(),
+): boolean {
+  const parsed = parseDateOnly(value);
+  if (!parsed) return false;
+  const today = parseDateOnly(getTodayJakartaString(referenceDate));
+  if (!today) return false;
+  return parsed.getTime() > today.getTime();
+}
+
+export interface ValidateDakemDateOrderOptions {
+  /** Tanggal acuan "hari ini" (default: waktu sekarang, diinterpretasi di Asia/Jakarta). */
+  referenceDate?: Date;
+}
+
+/**
  * Validasi urutan tanggal pengajuan.
  *
+ * - Tidak boleh di masa depan: seluruh tanggal workflow (termasuk tanggal
+ *   meninggal) tidak boleh melewati tanggal hari ini (Asia/Jakarta).
  * - Rantai utama: setiap tanggal tahap berikutnya >= tanggal tahap sebelumnya
  *   (hanya pasangan yang kedua-duanya terisi yang divalidasi).
  * - Aturan tambahan (serah ke ahli waris): >= validasi pusat dan <= lapor
@@ -87,15 +120,40 @@ function formatDate(value: Date): string {
  */
 export function validateDakemDateOrder(
   dates: Record<string, string | null | undefined>,
+  options?: ValidateDakemDateOrderOptions,
 ): DateOrderError[] {
   const errors: DateOrderError[] = [];
   const parsed: Record<string, Date | null> = {};
+  const todayStr = getTodayJakartaString(options?.referenceDate);
+  const today = parseDateOnly(todayStr);
 
   for (const stage of DAKEM_DATE_STAGES) {
     parsed[stage.field] = parseDateOnly(dates[stage.field]);
   }
   for (const rule of DAKEM_DATE_EXTRA_RULES) {
     parsed[rule.field] = parseDateOnly(dates[rule.field]);
+  }
+
+  // Tidak boleh di masa depan (Asia/Jakarta).
+  if (today) {
+    for (const stage of DAKEM_DATE_STAGES) {
+      const value = parsed[stage.field];
+      if (value && value.getTime() > today.getTime()) {
+        errors.push({
+          field: stage.field,
+          message: `${stage.label} (${formatDate(value)}) tidak boleh di masa depan (maksimal ${todayStr}).`,
+        });
+      }
+    }
+    for (const rule of DAKEM_DATE_EXTRA_RULES) {
+      const value = parsed[rule.field];
+      if (value && value.getTime() > today.getTime()) {
+        errors.push({
+          field: rule.field,
+          message: `${rule.label} (${formatDate(value)}) tidak boleh di masa depan (maksimal ${todayStr}).`,
+        });
+      }
+    }
   }
 
   // Rantai utama: seluruh pasangan tahap (i < j) — tahap berikutnya tidak

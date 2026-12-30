@@ -11,6 +11,8 @@ import {
   formatDateOrderErrors,
   validateDakemDateOrder,
   getDakemDateOrderFields,
+  getTodayJakartaString,
+  isDateInFuture,
 } from './dakem-date-order';
 
 test('Rantai tanggal urut sesuai workflow → tidak ada error', () => {
@@ -126,4 +128,46 @@ test('getDakemDateOrderFields memuat seluruh field rantai + serah ke ahli waris'
   assert.ok(fields.includes('cabang_tanggal_kirim_ke_pusat'));
   assert.ok(fields.includes('cabang_tanggal_lapor_ke_pusat'));
   assert.ok(fields.includes('cabang_tanggal_serah_ke_ahli_waris'));
+});
+
+test('Tanggal meninggal di masa depan → ditolak', () => {
+  const ref = new Date('2026-12-30T10:00:00+07:00');
+  const errors = validateDakemDateOrder(
+    {
+      tanggal_meninggal: '2031-01-01',
+      cabang_tanggal_awal_terima_berkas: '2026-10-12',
+    },
+    { referenceDate: ref },
+  );
+  assert.ok(errors.some(e => e.field === 'tanggal_meninggal' && /masa depan/.test(e.message)));
+});
+
+test('Tanggal hari ini di Asia/Jakarta (meski UTC masih kemarin) → diterima', () => {
+  // 2026-12-29T18:00:00Z === 2026-12-30T01:00:00+07:00 (WIB)
+  const ref = new Date('2026-12-29T18:00:00Z');
+  assert.equal(getTodayJakartaString(ref), '2026-12-30');
+  assert.equal(isDateInFuture('2026-12-30', ref), false);
+  assert.equal(isDateInFuture('2026-12-31', ref), true);
+  const errors = validateDakemDateOrder(
+    {
+      tanggal_meninggal: '2026-12-30',
+      cabang_tanggal_awal_terima_berkas: '2026-12-30',
+    },
+    { referenceDate: ref },
+  );
+  assert.equal(errors.length, 0);
+});
+
+test('Tanggal workflow lainnya di masa depan → ditolak', () => {
+  const ref = new Date('2026-12-30T10:00:00+07:00');
+  const errors = validateDakemDateOrder(
+    {
+      tanggal_meninggal: '2026-12-01',
+      cabang_tanggal_serah_ke_ahli_waris: '2027-01-05',
+    },
+    { referenceDate: ref },
+  );
+  assert.ok(
+    errors.some(e => e.field === 'cabang_tanggal_serah_ke_ahli_waris' && /masa depan/.test(e.message)),
+  );
 });
