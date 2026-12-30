@@ -90,7 +90,15 @@ export async function GET(request: NextRequest) {
       query = query.eq('kategori_anggota', kategori_anggota);
     }
     if (status_anggota !== 'all') {
-      query = query.eq('status_anggota', status_anggota);
+      const statuses = status_anggota
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (statuses.length === 1) {
+        query = query.eq('status_anggota', statuses[0]);
+      } else if (statuses.length > 1) {
+        query = query.in('status_anggota', statuses);
+      }
     }
     if (status_mps !== 'all') {
       query = query.eq('status_mps', status_mps);

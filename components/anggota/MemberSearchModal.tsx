@@ -19,6 +19,8 @@ interface MemberSearchModalProps {
   open: boolean;
   onClose: () => void;
   onMemberSelect: (member: Anggota) => void;
+  /** Opsional: batasi hasil pencarian ke nilai `status_anggota` tertentu (mis. ['meninggal', 'pegawai']). */
+  statusAnggotaFilter?: string[];
 }
 
 type SearchMode = 'nik' | 'nama';
@@ -27,7 +29,9 @@ export function MemberSearchModal({
   open,
   onClose,
   onMemberSelect,
+  statusAnggotaFilter,
 }: MemberSearchModalProps) {
+  const statusFilterKey = statusAnggotaFilter?.join(',') || '';
   const [searchMode, setSearchMode] = useState<SearchMode>('nik');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Anggota[]>([]);
@@ -75,6 +79,9 @@ export function MemberSearchModal({
         params.set('search', query);
         params.set('limit', '100');
         params.set('page', '1');
+        if (statusFilterKey) {
+          params.set('status_anggota', statusFilterKey);
+        }
 
         const response = await fetch(`/api/anggota?${params.toString()}`, {
           signal: controller.signal,
@@ -128,7 +135,7 @@ export function MemberSearchModal({
       clearTimeout(delayTimer);
       controller.abort();
     };
-  }, [searchQuery, searchMode]);
+  }, [searchQuery, searchMode, statusFilterKey]);
 
   // Handle member selection from results
   const handleMemberClick = (member: Anggota) => {
@@ -180,6 +187,9 @@ export function MemberSearchModal({
           </DialogTitle>
           <DialogDescription>
             Pilih metode pencarian untuk menemukan data anggota.
+            {statusFilterKey
+              ? ' Hanya menampilkan data berstatus meninggal dan anggota.'
+              : ''}
           </DialogDescription>
         </DialogHeader>
 
