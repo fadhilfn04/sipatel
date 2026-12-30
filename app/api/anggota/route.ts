@@ -218,9 +218,34 @@ export async function POST(request: NextRequest) {
     }
 
     // Admin: buat langsung.
+    const createPayload = buildAnggotaCreatePayload(body);
+
+    // Pastikan kode_cabang valid terhadap FK master_cabang(kode_cabang).
+    if (typeof createPayload.kode_cabang === 'string' && createPayload.kode_cabang) {
+      const { data: mcByCode } = await supabase
+        .from('master_cabang')
+        .select('kode_cabang')
+        .eq('kode_cabang', createPayload.kode_cabang)
+        .maybeSingle();
+      if (!mcByCode) {
+        createPayload.kode_cabang = null;
+      }
+    }
+    if (!createPayload.kode_cabang && body.nama_cabang) {
+      const { data: mcByName } = await supabase
+        .from('master_cabang')
+        .select('kode_cabang')
+        .ilike('nama_cabang', body.nama_cabang.trim())
+        .limit(1)
+        .maybeSingle();
+      if (mcByName?.kode_cabang) {
+        createPayload.kode_cabang = mcByName.kode_cabang;
+      }
+    }
+
     const { data: newAnggota, error } = await supabase
       .from('anggota')
-      .insert([buildAnggotaCreatePayload(body)])
+      .insert([createPayload])
       .select()
       .single();
 

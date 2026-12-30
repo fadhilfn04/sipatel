@@ -197,6 +197,7 @@ export function buildAnggotaCreatePayload(body: CreateAnggotaInput): Record<stri
     status_anggota: body.status_anggota || 'pegawai',
     status_mps: body.status_mps || 'non_mps',
     status_iuran: body.status_iuran || 'iuran',
+    kode_cabang: body.kode_cabang?.trim() || null,
     posisi_kepengurusan: body.posisi_kepengurusan || 'Anggota',
     status_kepesertaan: body.status_kepesertaan || null,
     cabang_kelas: body.cabang_kelas || null,
