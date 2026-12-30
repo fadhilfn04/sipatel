@@ -14,7 +14,11 @@ test('isAdminRoleUser & isPusatOrAdminUser membedakan admin, pusat, dan cabang',
 
   assert.equal(isPusatOrAdminUser({ role: { slug: 'administrator' } }), true);
   assert.equal(isPusatOrAdminUser({ role: { slug: 'pp_kepala' } }), true);
+  assert.equal(isPusatOrAdminUser({ role: { slug: 'ketua-umum' } }), true);
   assert.equal(isPusatOrAdminUser({ role: { slug: 'ketua-1' } }), true);
+  assert.equal(isPusatOrAdminUser({ role: { slug: 'kabid-sekretariat-sisfo' } }), true);
+  assert.equal(isPusatOrAdminUser({ role: { slug: 'kabid-kesejahteraan' } }), true);
+  assert.equal(isPusatOrAdminUser({ role: { slug: 'kabid-keuangan' } }), true);
   assert.equal(
     isPusatOrAdminUser({
       role: {
