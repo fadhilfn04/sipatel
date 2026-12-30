@@ -162,18 +162,23 @@ function PerubahanDataPribadiContent() {
   };
 
   const goToReview = () => {
-    const parsed = safeParsePerubahanDataPribadi({
-      perubahan: changedValues,
-      alasan,
-    });
     if (changes.length === 0) {
       setErrors([
         'Belum ada field yang diubah. Silakan ubah minimal satu data terlebih dahulu.',
       ]);
       return;
     }
-    if (!parsed.ok) {
-      setErrors(parsed.errors);
+    const parsed = safeParsePerubahanDataPribadi({
+      perubahan: changedValues,
+      alasan,
+    });
+    // Input "Alasan Perubahan" baru ada di Langkah 3 — di Langkah 2
+    // validasi hanya field perubahan agar tidak deadlock.
+    const fieldErrors = parsed.ok
+      ? []
+      : parsed.errors.filter((err) => !err.startsWith('alasan:'));
+    if (fieldErrors.length > 0) {
+      setErrors(fieldErrors);
       return;
     }
     setErrors([]);
@@ -187,7 +192,12 @@ function PerubahanDataPribadiContent() {
     });
     if (!parsed.ok) {
       setErrors(parsed.errors);
-      setStep(2);
+      const hasNonAlasanError = parsed.errors.some(
+        (err) => !err.startsWith('alasan:'),
+      );
+      if (hasNonAlasanError) {
+        setStep(2);
+      }
       return;
     }
 
