@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,11 +11,13 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { comingSoonToast } from '@/components/common/coming-soon-toast';
+import ChangeEmailDialog from './components/change-email-dialog';
 import ChangePasswordForm from './components/change-password-form';
 import { useAccount } from '../components/account-context';
 
 export default function Page() {
   const { user } = useAccount();
+  const [changeEmailOpen, setChangeEmailOpen] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -36,11 +39,17 @@ export default function Page() {
             )}
           </div>
 
-          <Button variant="outline" onClick={() => comingSoonToast()}>
+          <Button variant="outline" onClick={() => setChangeEmailOpen(true)}>
             Ubah Email
           </Button>
         </CardContent>
       </Card>
+
+      <ChangeEmailDialog
+        open={changeEmailOpen}
+        closeDialog={() => setChangeEmailOpen(false)}
+        currentEmail={user.email}
+      />
 
       <ChangePasswordForm />
 

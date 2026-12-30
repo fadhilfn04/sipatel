@@ -3,18 +3,20 @@
 import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSession } from 'next-auth/react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
-  CardDescription,
-  CardHeader,
-  CardHeading,
-  CardTitle,
-} from '@/components/ui/card';
-import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Form,
   FormControl,
@@ -33,11 +35,14 @@ import {
 const ChangeEmailDialog = ({
   open,
   closeDialog,
+  currentEmail,
 }: {
   open: boolean;
   closeDialog: () => void;
+  currentEmail?: string;
 }) => {
   const queryClient = useQueryClient();
+  const { update: updateSession } = useSession();
 
   const form = useForm<AccountEmailSchemaType>({
     resolver: zodResolver(AccountEmailSchema),
@@ -49,7 +54,7 @@ const ChangeEmailDialog = ({
 
   useEffect(() => {
     if (open) {
-      form.reset();
+      form.reset({ email: '' });
     }
   }, [open, form]);
 
@@ -65,15 +70,16 @@ const ChangeEmailDialog = ({
       );
 
       if (!response.ok) {
-        const { message } = await response.json();
-        throw new Error(message);
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.message || data.error || 'Gagal mengubah email.');
       }
 
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success('Email berhasil diperbarui', { position: 'top-center' });
-      queryClient.invalidateQueries({ queryKey: ['user-account'] });
+      await queryClient.invalidateQueries({ queryKey: ['account-profile'] });
+      await updateSession();
       closeDialog();
     },
     onError: (error: Error) => {
@@ -88,14 +94,16 @@ const ChangeEmailDialog = ({
   };
 
   return (
-    <Dialog open={open} onOpenChange={closeDialog}>
+    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) closeDialog(); }}>
       <DialogContent showCloseButton={false}>
-        <CardHeader className="py-5">
-          <CardHeading>
-            <CardTitle>Change Email</CardTitle>
-            <CardDescription>Manage profile information</CardDescription>
-          </CardHeading>
-        </CardHeader>
+        <DialogHeader>
+          <DialogTitle>Ubah Email</DialogTitle>
+          <DialogDescription>
+            {currentEmail
+              ? `Masukkan alamat email baru untuk menggantikan ${currentEmail}. Email ini akan digunakan untuk login berikutnya.`
+              : 'Masukkan alamat email baru yang akan digunakan untuk login ke SIPATEL.'}
+          </DialogDescription>
+        </DialogHeader>
         <Form {...form}>
           <form
             onSubmit={form.handleSubmit(handleSubmit)}
@@ -111,9 +119,14 @@ const ChangeEmailDialog = ({
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>New Email</FormLabel>
+                  <FormLabel>Email Baru</FormLabel>
                   <FormControl>
-                    <Input placeholder="Masukkan email baru" {...field} />
+                    <Input
+                      type="email"
+                      autoComplete="email"
+                      placeholder="contoh@p2tel.or.id"
+                      {...field}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -128,7 +141,7 @@ const ChangeEmailDialog = ({
                 disabled={!form.formState.isDirty || isProcessing}
               >
                 {isProcessing && <LoaderCircleIcon className="animate-spin" />}
-                Change email
+                Simpan Email
               </Button>
             </DialogFooter>
           </form>

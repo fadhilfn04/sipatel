@@ -245,10 +245,11 @@ const authOptions: NextAuthOptions = {
         // replace `token` wholesale with client-supplied `session.user`.
         const freshUser = await prisma.user.findUnique({
           where: { id: token.id as string },
-          select: { name: true, avatar: true },
+          select: { name: true, email: true, avatar: true },
         });
         if (freshUser) {
           token.name = freshUser.name || token.name;
+          token.email = freshUser.email || token.email;
           token.avatar = freshUser.avatar;
         }
       } else {

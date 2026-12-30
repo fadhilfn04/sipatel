@@ -34,7 +34,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const { data: user, isLoading } = useQuery({
     queryKey: ['account-profile'],
     queryFn: async () => {
-      const response = await apiFetch('/api/user-management/account/');
+      const response = await apiFetch('/api/user-management/account');
       if (!response.ok) {
         const { message } = await response.json();
         throw new Error(message);
