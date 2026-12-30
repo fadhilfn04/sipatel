@@ -102,7 +102,7 @@ export const FAQ_ITEMS: FaqItem[] = [
       'Pendaftaran anggota baru dilakukan melalui menu Keanggotaan → Pendaftaran Anggota Baru. Sistem akan otomatis memeriksa apakah NIK sudah pernah terdaftar untuk mencegah data ganda.',
     steps: [
       'Buka menu Keanggotaan → Pendaftaran Anggota Baru.',
-      'Pilih Kategori Anggota (Biasa, Luar Biasa, Kehormatan, MPS, atau Non-MPS) dan Status Anggota.',
+      'Pilih Kategori Anggota (Biasa, Luar Biasa, Kehormatan, MPS, atau Bukan Anggota) dan Status Anggota.',
       'Lengkapi kolom bertanda bintang (*) karena wajib diisi.',
       'Pada bagian Nama Cabang, ketik dan pilih cabang dari daftar (kode cabang akan terisi otomatis).',
       'Jika pasangan (suami/istri) juga anggota P2TEL, tekan ikon pencarian di kolom Pasutri untuk mengambil NIK-nya langsung, atau ketik manual bila bukan anggota P2TEL.',
@@ -117,7 +117,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'keanggotaan',
     question: 'Di mana letak pilihan Status MPS dan Status Iuran saat pendaftaran?',
     answer:
-      'Untuk menyederhanakan formulir pendaftaran, pilihan MPS dan Non-MPS kini digabung langsung di dalam dropdown "Kategori Anggota". Sementara itu, dokumen kesediaan iuran tidak lagi diisi di formulir pendaftaran melainkan dikelola terpisah melalui menu khusus "Ketersediaan Iuran".',
+      'Untuk menyederhanakan formulir pendaftaran, pilihan MPS dan Bukan Anggota kini digabung langsung di dalam dropdown "Kategori Anggota". Sementara itu, dokumen kesediaan iuran tidak lagi diisi di formulir pendaftaran melainkan dikelola terpisah melalui menu khusus "Ketersediaan Iuran".',
     linkLabel: 'Buka Ketersediaan Iuran',
     linkHref: '/keanggotaan/ketersediaan-iuran',
   },

@@ -528,7 +528,7 @@ export function PPVerificationPanel({ claim, onVerificationComplete, readonly = 
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="mps">MPS</SelectItem>
-                        <SelectItem value="non_mps">Non-MPS</SelectItem>
+                        <SelectItem value="non_mps">Bukan Anggota</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

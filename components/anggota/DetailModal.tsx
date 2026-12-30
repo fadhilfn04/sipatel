@@ -115,7 +115,7 @@ export function DetailModal({ open, onClose, member, onWariskanNik }: DetailModa
   const getStatusMpsProps = (status: Anggota['status_mps']): StatusProps => {
     return status === 'mps'
       ? { variant: 'success', label: 'MPS' }
-      : { variant: 'secondary', label: 'Non-MPS' };
+      : { variant: 'secondary', label: 'Bukan Anggota' };
   };
 
   const getStatusIuranProps = (status: Anggota['status_iuran']): StatusProps => {

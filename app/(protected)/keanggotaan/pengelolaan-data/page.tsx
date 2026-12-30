@@ -202,7 +202,7 @@ export default function PengelolaanDataPage() {
   const getStatusMpsProps = (status: Anggota['status_mps']) => {
     return status === 'mps'
       ? { variant: 'success' as const, label: 'MPS' }
-      : { variant: 'secondary' as const, label: 'Non-MPS' };
+      : { variant: 'secondary' as const, label: 'Bukan Anggota' };
   };
 
   const getStatusIuranProps = (status: Anggota['status_iuran']) => {

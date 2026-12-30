@@ -351,7 +351,7 @@ export function MemberForm({
                 setFormData((prev) => ({
                   ...prev,
                   kategori_anggota: value,
-                  // Sinkronkan status_mps bila memilih opsi MPS / Non-MPS.
+                  // Sinkronkan status_mps bila memilih opsi MPS / Bukan Anggota.
                   ...(value === 'mps' || value === 'non_mps'
                     ? { status_mps: value }
                     : {}),
@@ -368,7 +368,7 @@ export function MemberForm({
                 <SelectItem value="luar_biasa">Luar Biasa</SelectItem>
                 <SelectItem value="kehormatan">Kehormatan</SelectItem>
                 <SelectItem value="mps">MPS</SelectItem>
-                <SelectItem value="non_mps">Non-MPS</SelectItem>
+                <SelectItem value="non_mps">Bukan Anggota</SelectItem>
               </SelectContent>
             </Select>
             {renderFieldError('kategori_anggota')}
