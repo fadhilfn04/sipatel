@@ -37,7 +37,17 @@ export async function GET(request: NextRequest) {
       .order('diajukan_pada', { ascending: false })
       .range(offset, offset + limit - 1);
 
-    if (status !== 'all') query = query.eq('status', status);
+    const normalizedStatus = status.trim().toLowerCase();
+    if (normalizedStatus !== 'all' && normalizedStatus !== 'semua') {
+      const allowedStatuses = new Set(['menunggu', 'disetujui', 'ditolak']);
+      if (!allowedStatuses.has(normalizedStatus)) {
+        return NextResponse.json(
+          { error: `Status '${status}' tidak valid.` },
+          { status: 400 },
+        );
+      }
+      query = query.eq('status', normalizedStatus);
+    }
     if (!isAdminActor(user)) query = query.eq('diajukan_oleh', user.id);
 
     const { data, error, count } = await query;
