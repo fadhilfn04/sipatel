@@ -469,6 +469,11 @@ export const MENU_SIDEBAR: MenuConfig = [
       // },
     ],
   },
+  {
+    title: 'FAQ',
+    icon: HelpCircle,
+    path: '/faq',
+  },
   // {
   //   title: 'Manajemen Notifikasi',
   //   icon: Bell,
