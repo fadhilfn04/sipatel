@@ -17,6 +17,7 @@ import {
 import { signOut, useSession } from 'next-auth/react';
 import { useTheme } from 'next-themes';
 import { useLanguage } from '@/providers/i18n-provider';
+import { toAbsoluteUrl } from '@/lib/helpers';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -54,9 +55,9 @@ export function UserDropdownMenu({ trigger }: { trigger: ReactNode }) {
         <div className="flex items-center justify-between p-3">
           <div className="flex items-center gap-2">
             <img
-              className="w-9 h-9 rounded-full border border-border"
-              src={'/media/avatars/300-2.png'}
-              alt="User avatar"
+              className="w-9 h-9 rounded-full border border-border object-cover"
+              src={session?.user?.avatar || toAbsoluteUrl('/media/avatars/300-2.png')}
+              alt={session?.user?.name || 'User avatar'}
             />
             <div className="flex flex-col gap-0.5">
               <Link
@@ -66,7 +67,7 @@ export function UserDropdownMenu({ trigger }: { trigger: ReactNode }) {
                 {session?.user.name || ''}
               </Link>
               <Link
-                href="mailto:c.fisher@gmail.com"
+                href={session?.user.email ? `mailto:${session.user.email}` : '/user-management/account'}
                 className="text-xs text-muted-foreground hover:text-primary"
               >
                 {session?.user.email || ''}
