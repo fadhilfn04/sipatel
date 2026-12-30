@@ -66,13 +66,10 @@ export function getInitials(
 }
 
 export function toAbsoluteUrl(pathname: string): string {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_PATH;
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_PATH || '').trim().replace(/\/+$/, '');
+  const normalizedPath = (pathname.startsWith('/') ? pathname : `/${pathname}`).replace(/\/{2,}/g, '/');
 
-  if (baseUrl && baseUrl !== '/') {
-    return process.env.NEXT_PUBLIC_BASE_PATH + pathname;
-  } else {
-    return pathname;
-  }
+  return baseUrl ? `${baseUrl}${normalizedPath}` : normalizedPath;
 }
 
 export function timeAgo(date: Date | string): string {

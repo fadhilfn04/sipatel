@@ -380,8 +380,8 @@ export function DanaKematianDetailModal({ open, onClose, claim, onRefresh }: Dan
         <DialogContent className="w-screen h-screen max-w-[100vw] max-h-screen p-0 gap-0 overflow-hidden flex flex-col rounded-none">
 
           {/* Header — compact to fit a single viewport */}
-          <div className="shrink-0 bg-linear-to-r from-slate-800 to-slate-700 text-white px-4 py-3">
-            <DialogHeader>
+          <div className="shrink-0 bg-linear-to-r from-slate-800 to-slate-700 text-white pl-4 pr-12 py-3">
+            <DialogHeader className="mb-0">
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 text-slate-400 text-xs uppercase tracking-wide mb-1">
@@ -391,6 +391,9 @@ export function DanaKematianDetailModal({ open, onClose, claim, onRefresh }: Dan
                   <DialogTitle className="text-white text-xl font-bold">
                     {activeClaim.nama_anggota}
                   </DialogTitle>
+                  <DialogDescription className="sr-only">
+                    Detail, timeline, dan verifikasi dokumen pengajuan dana kematian atas nama {activeClaim.nama_anggota}.
+                  </DialogDescription>
                   <div className="flex items-center gap-3 flex-wrap">
                     <Badge variant={statusProps.variant} appearance="ghost" className="bg-white/10 border-white/20 text-white">
                       <BadgeDot />

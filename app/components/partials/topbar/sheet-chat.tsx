@@ -225,7 +225,7 @@ export function SheetChat({ trigger }: { trigger: ReactNode }) {
                 <div className="relative">
                   <Avatar className="size-9">
                     <AvatarImage
-                      src={toAbsoluteUrl('/media/avatars//300-2.png')}
+                      src={toAbsoluteUrl('/media/avatars/300-2.png')}
                       alt=""
                     />
                     <AvatarFallback>CH</AvatarFallback>
@@ -256,7 +256,7 @@ export function SheetChat({ trigger }: { trigger: ReactNode }) {
           <div className="p-4 bg-accent/50 flex gap-2">
             <Avatar className="size-9">
               <AvatarImage
-                src={toAbsoluteUrl('/media/avatars//300-14.png')}
+                src={toAbsoluteUrl('/media/avatars/300-14.png')}
                 alt=""
               />
               <AvatarFallback>CH</AvatarFallback>

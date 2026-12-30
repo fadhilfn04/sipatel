@@ -14,13 +14,10 @@ export async function apiFetch(
   let url = input;
 
   // If input is a string and is a relative API path, prefix with base URL
-  if (typeof input === 'string') {
-    if (input.startsWith('/api/')) {
-      // Remove leading slash to avoid double slashes
-      url =
-        process.env.NEXT_PUBLIC_BASE_PATH +
-        (input.startsWith('/') ? input : '/' + input);
-    }
+  if (typeof input === 'string' && input.startsWith('/api/')) {
+    const baseUrl = (process.env.NEXT_PUBLIC_BASE_PATH || '').trim().replace(/\/+$/, '');
+    const normalizedPath = input.replace(/\/{2,}/g, '/');
+    url = baseUrl ? `${baseUrl}${normalizedPath}` : normalizedPath;
   }
   // If input is a Request object, you could extend logic here if needed
 
