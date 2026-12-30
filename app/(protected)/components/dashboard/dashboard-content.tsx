@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useSession } from 'next-auth/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -120,6 +121,7 @@ const DEMOGRAFI_COLORS = [
 ];
 
 function LiveClock() {
+  const { data: session } = useSession();
   const [time, setTime] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -137,9 +139,13 @@ function LiveClock() {
     hour < 18 ? 'Selamat Sore' :
     'Selamat Malam';
 
+  const userName = session?.user?.name?.trim();
+
   return (
     <div>
-      <p className="text-2xl font-bold text-white">{greeting}!</p>
+      <p className="text-2xl font-bold text-white">
+        {userName ? `${greeting}, ${userName}!` : `${greeting}!`}
+      </p>
       <p className="text-white/80 text-base mt-0.5">
         {time.toLocaleDateString('id-ID', {
           weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
