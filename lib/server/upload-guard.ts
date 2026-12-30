@@ -44,6 +44,7 @@ export const ANGGOTA_VALID_FOLDERS = new Set<string>([
   'sk-pengangkatan',
   'sk-pemberhentian',
   'dokumen-rekening',
+  'dokumen-iuran',
   'dokumen-lainnya',
 ]);
 

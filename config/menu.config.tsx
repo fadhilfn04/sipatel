@@ -339,6 +339,13 @@ export const MENU_SIDEBAR: MenuConfig = [
         permissions: [PERMISSIONS.MANAGE_KEANGGOTAAN],
       },
       {
+        // Pencatatan & unggah scan dokumen ketersediaan iuran anggota.
+        title: 'Ketersediaan Iuran',
+        path: '/keanggotaan/ketersediaan-iuran',
+        icon: FileText,
+        permissions: [PERMISSIONS.MANAGE_KEANGGOTAAN],
+      },
+      {
         // Registrasi fakta kematian anggota (tanpa workflow approval).
         // Akses: pengurus/admin — kelola keanggotaan atau capability Dakem PC/PP.
         title: 'Data Meninggal Dunia',

@@ -38,6 +38,7 @@ export type AnggotaFolder =
   | 'sk-pengangkatan'
   | 'sk-pemberhentian'
   | 'dokumen-rekening'
+  | 'dokumen-iuran'
   | 'dokumen-lainnya';
 
 // File validation config
