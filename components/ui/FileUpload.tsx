@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
-import { Upload, File, X, Loader2, FileText, Image } from 'lucide-react';
+import { Upload, File, X, Loader2, FileText, Image, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { signedFileUrl } from '@/lib/utils/signed-file-url';
 
 interface FileUploadProps {
   value: string;
@@ -135,7 +136,15 @@ export function FileUpload({ value, onChange, bucket, folder, label, disabled = 
           <div className="flex-shrink-0">{getFileIcon()}</div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium truncate">{getFileName()}</p>
-            <p className="text-xs text-muted-foreground truncate">{value}</p>
+            <a
+              href={signedFileUrl(value)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+            >
+              <ExternalLink className="h-3 w-3" />
+              Lihat File
+            </a>
           </div>
           <Button
             type="button"

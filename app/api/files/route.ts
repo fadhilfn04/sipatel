@@ -207,33 +207,44 @@ export async function GET(request: NextRequest) {
         }
       } else {
         const pathPattern = `%/${parsedPath.path}`;
-        const [anggotaRes, kematianRes, pengakhiranRes, kepengurusanRes, rekeningRes] =
-          await Promise.all([
-            supabaseAdmin
-              .from('anggota')
-              .select('id, kode_cabang, nama_cabang')
-              .is('deleted_at', null)
-              .or(buildPathOrFilter(ANGGOTA_FILE_COLUMNS, parsedPath.path)),
-            supabaseAdmin
-              .from('anggota_kematian')
-              .select('id, anggota:anggota_id(kode_cabang, nama_cabang)')
-              .is('deleted_at', null)
-              .ilike('file_surat_kematian', pathPattern),
-            supabaseAdmin
-              .from('pengakhiran_keanggotaan')
-              .select('id, kode_cabang, nama_cabang')
-              .is('deleted_at', null)
-              .ilike('file_dokumen_pendukung', pathPattern),
-            supabaseAdmin
-              .from('anggota_kepengurusan')
-              .select('id, kode_cabang, nama_cabang')
-              .is('deleted_at', null)
-              .ilike('file_sk', pathPattern),
-            supabaseAdmin
-              .from('anggota_rekening')
-              .select('id, anggota:anggota_id(kode_cabang, nama_cabang)')
-              .ilike('dokumen_pendukung', pathPattern),
-          ]);
+        const [
+          anggotaRes,
+          kematianRes,
+          pengakhiranRes,
+          kepengurusanRes,
+          rekeningRes,
+          iuranRes,
+        ] = await Promise.all([
+          supabaseAdmin
+            .from('anggota')
+            .select('id, kode_cabang, nama_cabang')
+            .is('deleted_at', null)
+            .or(buildPathOrFilter(ANGGOTA_FILE_COLUMNS, parsedPath.path)),
+          supabaseAdmin
+            .from('anggota_kematian')
+            .select('id, anggota:anggota_id(kode_cabang, nama_cabang)')
+            .is('deleted_at', null)
+            .ilike('file_surat_kematian', pathPattern),
+          supabaseAdmin
+            .from('pengakhiran_keanggotaan')
+            .select('id, kode_cabang, nama_cabang')
+            .is('deleted_at', null)
+            .ilike('file_dokumen_pendukung', pathPattern),
+          supabaseAdmin
+            .from('anggota_kepengurusan')
+            .select('id, kode_cabang, nama_cabang')
+            .is('deleted_at', null)
+            .ilike('file_sk', pathPattern),
+          supabaseAdmin
+            .from('anggota_rekening')
+            .select('id, anggota:anggota_id(kode_cabang, nama_cabang)')
+            .ilike('dokumen_pendukung', pathPattern),
+          supabaseAdmin
+            .from('ketersediaan_iuran')
+            .select('id, kode_cabang, nama_cabang')
+            .is('deleted_at', null)
+            .ilike('file_scan_iuran', pathPattern),
+        ]);
 
         const branchTargets: Array<{
           kode_cabang?: string | null;
@@ -251,6 +262,7 @@ export async function GET(request: NextRequest) {
           const a = Array.isArray(r.anggota) ? r.anggota[0] : r.anggota;
           if (a) branchTargets.push(a);
         }
+        for (const r of iuranRes.data || []) branchTargets.push(r);
 
         for (const target of branchTargets) {
           const scope = evaluateAnggotaCabangScope(
