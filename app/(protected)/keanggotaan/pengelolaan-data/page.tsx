@@ -648,35 +648,6 @@ export default function PengelolaanDataPage() {
             >
               <Eye className="h-3 w-3 sm:h-4 sm:w-4" />
             </Button>
-            <Button
-              mode="icon"
-              variant="dim"
-              size="sm"
-              className="h-6 w-6 sm:h-7 sm:w-7"
-              title="Edit"
-              onClick={(e) => {
-                e.stopPropagation();
-                setEditMemberId(row.original.id);
-                setEditModalOpen(true);
-              }}
-              disabled={!row.original.id}
-            >
-              <Pencil className="h-3 w-3 sm:h-4 sm:w-4" />
-            </Button>
-            <Button
-              mode="icon"
-              variant="destructive"
-              size="sm"
-              className="h-6 w-6 sm:h-7 sm:w-7"
-              title="Hapus"
-              onClick={(e) => {
-                e.stopPropagation();
-                setMemberToDelete(row.original);
-                setDeleteConfirmOpen(true);
-              }}
-            >
-              <Trash2 className="h-3 w-3 sm:h-4 sm:w-4" />
-            </Button>
           </div>
         ),
         enableSorting: false,

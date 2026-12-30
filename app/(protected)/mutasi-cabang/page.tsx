@@ -98,6 +98,8 @@ export default function MutasiCabangPage() {
   const [nikSearch, setNikSearch] = useState('');
   const [debouncedNik, setDebouncedNik] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [cabangPickerOpen, setCabangPickerOpen] = useState(false);
+  const [cabangSearch, setCabangSearch] = useState('');
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedNik(nikSearch.trim()), 350);
@@ -130,10 +132,18 @@ export default function MutasiCabangPage() {
 
   const cabangOptionsForSelect = useMemo(() => {
     const asal = (selectedAnggota?.nama_cabang || '').trim().toUpperCase();
-    return (cabangOptions || []).filter(
-      (opt) => opt.nama_cabang.trim().toUpperCase() !== asal,
-    );
-  }, [cabangOptions, selectedAnggota]);
+    const keyword = cabangSearch.trim().toLowerCase();
+    return (cabangOptions || []).filter((opt) => {
+      if (asal && opt.nama_cabang.trim().toUpperCase() === asal) {
+        return false;
+      }
+      if (!keyword) return true;
+      return (
+        opt.nama_cabang.toLowerCase().includes(keyword) ||
+        (opt.kode_cabang || '').toLowerCase().includes(keyword)
+      );
+    });
+  }, [cabangOptions, selectedAnggota, cabangSearch]);
 
   const formDisabled = createMutation.isPending;
 
@@ -367,27 +377,90 @@ export default function MutasiCabangPage() {
                   <Label htmlFor="cabang_tujuan">
                     Cabang Tujuan <span className="text-destructive">*</span>
                   </Label>
-                  <Select
-                    value={form.kode_cabang_tujuan || form.cabang_tujuan || undefined}
-                    onValueChange={handleCabangChange}
-                    disabled={formDisabled}
-                  >
-                    <SelectTrigger id="cabang_tujuan" className="w-full">
-                      <SelectValue
-                        placeholder={cabangLoading ? 'Memuat cabang...' : 'Pilih cabang tujuan'}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {cabangOptionsForSelect.map((opt) => (
-                        <SelectItem
-                          key={opt.kode_cabang ?? opt.nama_cabang}
-                          value={opt.kode_cabang ?? opt.nama_cabang}
-                        >
-                          {opt.nama_cabang}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Popover open={cabangPickerOpen} onOpenChange={setCabangPickerOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="cabang_tujuan"
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={cabangPickerOpen}
+                        disabled={formDisabled}
+                        className="w-full justify-between font-normal"
+                      >
+                        {form.cabang_tujuan ? (
+                          <span className="truncate">
+                            {form.cabang_tujuan}
+                            {form.kode_cabang_tujuan ? ` (${form.kode_cabang_tujuan})` : ''}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">
+                            {cabangLoading
+                              ? 'Memuat cabang...'
+                              : 'Cari & pilih cabang tujuan...'}
+                          </span>
+                        )}
+                        <ChevronsUpDown className="ms-auto size-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      className="w-(--radix-popper-anchor-width) p-0"
+                      align="start"
+                    >
+                      <Command shouldFilter={false}>
+                        <CommandInput
+                          placeholder="Ketik nama atau kode cabang..."
+                          value={cabangSearch}
+                          onValueChange={setCabangSearch}
+                        />
+                        <CommandList>
+                          {cabangLoading ? (
+                            <div className="space-y-2 p-4">
+                              <Skeleton className="h-4 w-3/4" />
+                              <Skeleton className="h-4 w-1/2" />
+                            </div>
+                          ) : cabangOptionsForSelect.length === 0 ? (
+                            <CommandEmpty>Cabang tidak ditemukan.</CommandEmpty>
+                          ) : (
+                            <CommandGroup>
+                              {cabangOptionsForSelect.map((opt) => {
+                                const val = opt.kode_cabang ?? opt.nama_cabang;
+                                const isSelected =
+                                  (form.kode_cabang_tujuan &&
+                                    form.kode_cabang_tujuan === opt.kode_cabang) ||
+                                  form.cabang_tujuan === opt.nama_cabang;
+                                return (
+                                  <CommandItem
+                                    key={val}
+                                    value={val}
+                                    onSelect={() => {
+                                      handleCabangChange(val);
+                                      setCabangSearch('');
+                                      setCabangPickerOpen(false);
+                                    }}
+                                  >
+                                    <span className="flex w-full items-center gap-2">
+                                      <span className="truncate text-sm">
+                                        {opt.nama_cabang}
+                                      </span>
+                                      {opt.kode_cabang && (
+                                        <span className="ms-auto font-mono text-xs text-muted-foreground">
+                                          {opt.kode_cabang}
+                                        </span>
+                                      )}
+                                      {isSelected && (
+                                        <Check className="size-4 shrink-0" />
+                                      )}
+                                    </span>
+                                  </CommandItem>
+                                );
+                              })}
+                            </CommandGroup>
+                          )}
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
                   {getMutasiFieldError(errors, 'cabang_tujuan') && (
                     <p className="text-xs text-destructive">
                       {getMutasiFieldError(errors, 'cabang_tujuan')}

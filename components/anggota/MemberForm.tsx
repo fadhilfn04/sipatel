@@ -1,5 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Building, FileText, MapPin, User } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Building,
+  Check,
+  ChevronsUpDown,
+  FileText,
+  MapPin,
+  Search,
+  User,
+  X,
+} from 'lucide-react';
+import { useMutasiCabangOptions } from '@/lib/hooks/use-mutasi-cabang-api';
 import { Anggota, CreateAnggotaInput } from '@/lib/supabase';
 import {
   getTodayIsoLocal,
@@ -10,9 +21,23 @@ import {
   validateMemberForm,
 } from '@/lib/utils/member-form-validation';
 import { useWilayah } from '@/hooks/use-wilayah';
+import { Button } from '@/components/ui/button';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
 import { DialogBody } from '@/components/ui/dialog';
 import { FileUpload } from '@/components/ui/FileUpload';
 import { Input } from '@/components/ui/input';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import {
   Select,
   SelectContent,
@@ -20,6 +45,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { MemberSearchModal } from './MemberSearchModal';
 
 interface MemberFormProps {
   onSubmit: (data: CreateAnggotaInput) => Promise<void>;
@@ -196,8 +222,34 @@ export function MemberForm({
     setSelectedRegencyId('');
     setSelectedDistrictId('');
     setSelectedVillageId('');
+    setSelectedPasutriName('');
     setErrors({});
   }, [member, mode, resetKey]);
+
+  const { data: cabangOptions, isLoading: cabangLoading } = useMutasiCabangOptions();
+  const [cabangPickerOpen, setCabangPickerOpen] = useState(false);
+  const [cabangSearch, setCabangSearch] = useState('');
+  const [pasutriSearchOpen, setPasutriSearchOpen] = useState(false);
+  const [selectedPasutriName, setSelectedPasutriName] = useState('');
+
+  const filteredCabangOptions = useMemo(() => {
+    const keyword = cabangSearch.trim().toLowerCase();
+    return (cabangOptions || []).filter((opt) => {
+      if (!keyword) return true;
+      return (
+        opt.nama_cabang.toLowerCase().includes(keyword) ||
+        (opt.kode_cabang || '').toLowerCase().includes(keyword)
+      );
+    });
+  }, [cabangOptions, cabangSearch]);
+
+  const STATUS_KEPESERTAAN_OPTIONS = [
+    { value: 'aktif', label: 'Aktif' },
+    { value: 'non_aktif', label: 'Non-Aktif' },
+    { value: 'pensiun', label: 'Pensiun' },
+    { value: 'meninggal', label: 'Meninggal' },
+    { value: 'berhenti', label: 'Berhenti' },
+  ];
 
   const clearFieldError = (field: keyof CreateAnggotaInput) => {
     setErrors((prev) => {
@@ -268,6 +320,7 @@ export function MemberForm({
   };
 
   return (
+    <>
     <form
       ref={formRef}
       onSubmit={handleSubmit}
@@ -289,14 +342,22 @@ export function MemberForm({
         )}
 
         {/* Status & Kategori */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2" data-field="kategori_anggota">
             <label className="text-sm font-medium">Kategori Anggota *</label>
             <Select
               value={formData.kategori_anggota}
-              onValueChange={(value: any) =>
-                updateField('kategori_anggota', value)
-              }
+              onValueChange={(value: any) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  kategori_anggota: value,
+                  // Sinkronkan status_mps bila memilih opsi MPS / Non-MPS.
+                  ...(value === 'mps' || value === 'non_mps'
+                    ? { status_mps: value }
+                    : {}),
+                }));
+                clearFieldError('kategori_anggota');
+              }}
               required
             >
               <SelectTrigger aria-invalid={Boolean(errors.kategori_anggota)}>
@@ -306,6 +367,8 @@ export function MemberForm({
                 <SelectItem value="biasa">Biasa</SelectItem>
                 <SelectItem value="luar_biasa">Luar Biasa</SelectItem>
                 <SelectItem value="kehormatan">Kehormatan</SelectItem>
+                <SelectItem value="mps">MPS</SelectItem>
+                <SelectItem value="non_mps">Non-MPS</SelectItem>
               </SelectContent>
             </Select>
             {renderFieldError('kategori_anggota')}
@@ -331,40 +394,6 @@ export function MemberForm({
               </SelectContent>
             </Select>
             {renderFieldError('status_anggota')}
-          </div>
-          <div className="space-y-2" data-field="status_mps">
-            <label className="text-sm font-medium">Status MPS *</label>
-            <Select
-              value={formData.status_mps}
-              onValueChange={(value: any) => updateField('status_mps', value)}
-              required
-            >
-              <SelectTrigger aria-invalid={Boolean(errors.status_mps)}>
-                <SelectValue placeholder="Pilih MPS" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="mps">MPS</SelectItem>
-                <SelectItem value="non_mps">Non-MPS</SelectItem>
-              </SelectContent>
-            </Select>
-            {renderFieldError('status_mps')}
-          </div>
-          <div className="space-y-2" data-field="status_iuran">
-            <label className="text-sm font-medium">Status Iuran *</label>
-            <Select
-              value={formData.status_iuran}
-              onValueChange={(value: any) => updateField('status_iuran', value)}
-              required
-            >
-              <SelectTrigger aria-invalid={Boolean(errors.status_iuran)}>
-                <SelectValue placeholder="Pilih iuran" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="iuran">Sudah Iuran</SelectItem>
-                <SelectItem value="tidak_iuran">Tidak Iuran</SelectItem>
-              </SelectContent>
-            </Select>
-            {renderFieldError('status_iuran')}
           </div>
         </div>
 
@@ -517,28 +546,93 @@ export function MemberForm({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-2" data-field="nama_cabang">
               <label className="text-sm font-medium">Nama Cabang *</label>
-              <Input
-                placeholder="Nama cabang"
-                maxLength={100}
-                value={formData.nama_cabang}
-                onChange={(e) => updateField('nama_cabang', e.target.value)}
-                onBlur={() => validateSingleField('nama_cabang')}
-                aria-invalid={Boolean(errors.nama_cabang)}
-                required
-              />
+              <Popover open={cabangPickerOpen} onOpenChange={setCabangPickerOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={cabangPickerOpen}
+                    aria-invalid={Boolean(errors.nama_cabang)}
+                    className="w-full justify-between font-normal"
+                  >
+                    {formData.nama_cabang ? (
+                      <span className="truncate">
+                        {formData.nama_cabang}
+                        {formData.kode_cabang ? ` (${formData.kode_cabang})` : ''}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {cabangLoading
+                          ? 'Memuat cabang...'
+                          : 'Pilih nama cabang'}
+                      </span>
+                    )}
+                    <ChevronsUpDown className="ms-auto h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  className="w-(--radix-popper-anchor-width) p-0"
+                  align="start"
+                >
+                  <Command shouldFilter={false}>
+                    <CommandInput
+                      placeholder="Ketik nama atau kode cabang..."
+                      value={cabangSearch}
+                      onValueChange={setCabangSearch}
+                    />
+                    <CommandList>
+                      {cabangLoading ? (
+                        <div className="p-4 text-sm text-muted-foreground">
+                          Memuat daftar cabang...
+                        </div>
+                      ) : filteredCabangOptions.length === 0 ? (
+                        <CommandEmpty>Cabang tidak ditemukan.</CommandEmpty>
+                      ) : (
+                        <CommandGroup>
+                          {filteredCabangOptions.map((opt) => {
+                            const key = opt.kode_cabang ?? opt.nama_cabang;
+                            const isSelected =
+                              formData.nama_cabang === opt.nama_cabang;
+                            return (
+                              <CommandItem
+                                key={key}
+                                value={key}
+                                onSelect={() => {
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    nama_cabang: opt.nama_cabang,
+                                    kode_cabang: opt.kode_cabang ?? '',
+                                  }));
+                                  clearFieldError('nama_cabang');
+                                  clearFieldError('kode_cabang');
+                                  setCabangSearch('');
+                                  setCabangPickerOpen(false);
+                                }}
+                              >
+                                <span className="flex w-full items-center gap-2">
+                                  <span className="truncate text-sm">
+                                    {opt.nama_cabang}
+                                  </span>
+                                  {opt.kode_cabang && (
+                                    <span className="ms-auto font-mono text-xs text-muted-foreground">
+                                      {opt.kode_cabang}
+                                    </span>
+                                  )}
+                                  {isSelected && (
+                                    <Check className="h-4 w-4 shrink-0" />
+                                  )}
+                                </span>
+                              </CommandItem>
+                            );
+                          })}
+                        </CommandGroup>
+                      )}
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
               {renderFieldError('nama_cabang')}
-            </div>
-            <div className="space-y-2" data-field="kode_cabang">
-              <label className="text-sm font-medium">Kode Cabang</label>
-              <Input
-                placeholder="Kode cabang"
-                maxLength={50}
-                value={formData.kode_cabang}
-                onChange={(e) => updateField('kode_cabang', e.target.value)}
-                onBlur={() => validateSingleField('kode_cabang')}
-                aria-invalid={Boolean(errors.kode_cabang)}
-              />
-              {renderFieldError('kode_cabang')}
             </div>
             <div className="space-y-2" data-field="posisi_kepengurusan">
               <label className="text-sm font-medium">
@@ -593,28 +687,74 @@ export function MemberForm({
             </div>
             <div className="space-y-2" data-field="status_kepesertaan">
               <label className="text-sm font-medium">Status Kepesertaan</label>
-              <Input
-                placeholder="Status kepesertaan"
-                maxLength={100}
-                value={formData.status_kepesertaan}
-                onChange={(e) =>
-                  updateField('status_kepesertaan', e.target.value)
-                }
-                onBlur={() => validateSingleField('status_kepesertaan')}
-                aria-invalid={Boolean(errors.status_kepesertaan)}
-              />
+              <Select
+                value={formData.status_kepesertaan || undefined}
+                onValueChange={(value) => updateField('status_kepesertaan', value)}
+              >
+                <SelectTrigger aria-invalid={Boolean(errors.status_kepesertaan)}>
+                  <SelectValue placeholder="Pilih status kepesertaan" />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_KEPESERTAAN_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                  {formData.status_kepesertaan &&
+                    !STATUS_KEPESERTAAN_OPTIONS.some(
+                      (o) => o.value === formData.status_kepesertaan,
+                    ) && (
+                      <SelectItem value={formData.status_kepesertaan}>
+                        {formData.status_kepesertaan}
+                      </SelectItem>
+                    )}
+                </SelectContent>
+              </Select>
               {renderFieldError('status_kepesertaan')}
             </div>
             <div className="space-y-2" data-field="pasutri">
               <label className="text-sm font-medium">Pasutri</label>
-              <Input
-                placeholder="Pasutri"
-                maxLength={100}
-                value={formData.pasutri}
-                onChange={(e) => updateField('pasutri', e.target.value)}
-                onBlur={() => validateSingleField('pasutri')}
-                aria-invalid={Boolean(errors.pasutri)}
-              />
+              <div className="flex gap-2">
+                <Input
+                  placeholder="NIK pasangan / ketik manual"
+                  maxLength={100}
+                  value={formData.pasutri}
+                  onChange={(e) => {
+                    updateField('pasutri', e.target.value);
+                    setSelectedPasutriName('');
+                  }}
+                  onBlur={() => validateSingleField('pasutri')}
+                  aria-invalid={Boolean(errors.pasutri)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  title="Cari NIK pasangan dari daftar anggota"
+                  onClick={() => setPasutriSearchOpen(true)}
+                >
+                  <Search className="h-4 w-4" />
+                </Button>
+                {formData.pasutri && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    title="Kosongkan pasutri"
+                    onClick={() => {
+                      updateField('pasutri', '');
+                      setSelectedPasutriName('');
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+              {selectedPasutriName && (
+                <p className="text-xs text-muted-foreground">
+                  Anggota terpilih: <strong>{selectedPasutriName}</strong>
+                </p>
+              )}
               {renderFieldError('pasutri')}
             </div>
             <div className="space-y-2" data-field="cabang_kelas">
@@ -1033,25 +1173,6 @@ export function MemberForm({
               />
               {renderFieldError('besaran_iuran')}
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">
-                Form Kesediaan Iuran
-              </label>
-              <Select
-                value={formData.form_kesediaan_iuran ? 'true' : 'false'}
-                onValueChange={(value) =>
-                  updateField('form_kesediaan_iuran', value === 'true')
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Pilih" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="true">Ya</SelectItem>
-                  <SelectItem value="false">Tidak</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
             <div className="space-y-2" data-field="nama_bank">
               <label className="text-sm font-medium">Nama Bank</label>
               <Input
@@ -1191,75 +1312,21 @@ export function MemberForm({
           </div>
         </div>
 
-        {/* Data Mutasi */}
-        <div>
-          <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <FileText className="h-5 w-5" />
-            Data Mutasi
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2" data-field="alasan_mutasi">
-              <label className="text-sm font-medium">Alasan Mutasi</label>
-              <Input
-                placeholder="Alasan mutasi"
-                maxLength={500}
-                value={formData.alasan_mutasi}
-                onChange={(e) => updateField('alasan_mutasi', e.target.value)}
-                onBlur={() => validateSingleField('alasan_mutasi')}
-                aria-invalid={Boolean(errors.alasan_mutasi)}
-              />
-              {renderFieldError('alasan_mutasi')}
-            </div>
-            <div className="space-y-2" data-field="tanggal_mutasi">
-              <label className="text-sm font-medium">Tanggal Mutasi</label>
-              <Input
-                type="date"
-                value={formData.tanggal_mutasi}
-                onChange={(e) => updateField('tanggal_mutasi', e.target.value)}
-                onBlur={() => validateSingleField('tanggal_mutasi')}
-                aria-invalid={Boolean(errors.tanggal_mutasi)}
-              />
-              {renderFieldError('tanggal_mutasi')}
-            </div>
-            <div className="space-y-2" data-field="cabang_pengajuan_mutasi">
-              <label className="text-sm font-medium">
-                Cabang Pengajuan Mutasi
-              </label>
-              <Input
-                placeholder="Cabang pengajuan"
-                maxLength={100}
-                value={formData.cabang_pengajuan_mutasi}
-                onChange={(e) =>
-                  updateField('cabang_pengajuan_mutasi', e.target.value)
-                }
-                onBlur={() => validateSingleField('cabang_pengajuan_mutasi')}
-                aria-invalid={Boolean(errors.cabang_pengajuan_mutasi)}
-              />
-              {renderFieldError('cabang_pengajuan_mutasi')}
-            </div>
-            <div className="space-y-2" data-field="pusat_pengesahan_mutasi">
-              <label className="text-sm font-medium">
-                Pusat Pengesahan Mutasi
-              </label>
-              <Input
-                placeholder="Pusat pengesahan"
-                maxLength={100}
-                value={formData.pusat_pengesahan_mutasi}
-                onChange={(e) =>
-                  updateField('pusat_pengesahan_mutasi', e.target.value)
-                }
-                onBlur={() => validateSingleField('pusat_pengesahan_mutasi')}
-                aria-invalid={Boolean(errors.pusat_pengesahan_mutasi)}
-              />
-              {renderFieldError('pusat_pengesahan_mutasi')}
-            </div>
-          </div>
-        </div>
-
         <div className="text-sm text-muted-foreground">* Field wajib diisi</div>
       </DialogBody>
 
       {footer}
     </form>
+
+    <MemberSearchModal
+      open={pasutriSearchOpen}
+      onClose={() => setPasutriSearchOpen(false)}
+      onMemberSelect={(selected) => {
+        updateField('pasutri', selected.nik);
+        setSelectedPasutriName(selected.nama_anggota);
+        setPasutriSearchOpen(false);
+      }}
+    />
+    </>
   );
 }
