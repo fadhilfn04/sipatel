@@ -79,10 +79,10 @@ export default function AccountDetails() {
         if (key === 'avatarFile' && values.avatarFile instanceof File) {
           formData.append('avatarFile', values.avatarFile);
         } else if (key !== 'avatarFile') {
-          formData.append(
-            key,
-            values[key as keyof AccountProfileSchemaType] as string,
-          );
+          const val = values[key as keyof AccountProfileSchemaType];
+          if (val !== null && val !== undefined) {
+            formData.append(key, String(val));
+          }
         }
       });
 
@@ -92,21 +92,30 @@ export default function AccountDetails() {
       });
 
       if (!response.ok) {
-        const { message } = await response.json();
-        throw new Error(message);
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.message || data.error || 'Gagal menyimpan profil');
       }
 
       return response.json();
     },
     onSuccess: (updatedUser) => {
       queryClient.invalidateQueries({ queryKey: ['account-profile'] });
+      setAvatarExistingPreview(updatedUser.avatar || null);
+      setAvatarAttachedPreview(null);
+      form.reset({
+        ...transformedProfile,
+        ...updatedUser,
+        name: updatedUser.name || '',
+        avatarFile: null,
+        avatarAction: '',
+      });
 
       toast.custom(() => (
         <Alert variant="mono" icon="success">
           <AlertIcon>
             <RiCheckboxCircleFill />
           </AlertIcon>
-          <AlertTitle>Account updated successfully</AlertTitle>
+          <AlertTitle>Profil berhasil diperbarui</AlertTitle>
         </Alert>
       ));
 

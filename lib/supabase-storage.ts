@@ -209,6 +209,87 @@ export async function deleteFromSupabaseStorage(fileUrl: string, bucket: 'dana-k
   }
 }
 
+const AVATAR_CONFIG = {
+  bucket: 'avatars',
+  maxSize: 1 * 1024 * 1024, // 1MB (matches AccountProfileSchema)
+  allowedTypes: ['image/jpeg', 'image/png', 'image/gif'] as const,
+};
+
+async function ensureAvatarBucket(): Promise<void> {
+  if (!supabaseAdmin) return;
+  const { data: existing, error: getError } = await supabaseAdmin.storage.getBucket(AVATAR_CONFIG.bucket);
+  if (existing && !getError) return;
+
+  const { error: createError } = await supabaseAdmin.storage.createBucket(AVATAR_CONFIG.bucket, {
+    public: true,
+    fileSizeLimit: AVATAR_CONFIG.maxSize,
+    allowedMimeTypes: [...AVATAR_CONFIG.allowedTypes],
+  });
+
+  // Ignore "already exists" races when two requests upload simultaneously
+  if (createError && !/exist/i.test(createError.message)) {
+    throw new Error(createError.message);
+  }
+}
+
+export async function uploadAvatarToSupabaseStorage(file: File): Promise<string> {
+  if (!supabaseAdmin) {
+    throw new Error('Supabase admin client belum dikonfigurasi (SUPABASE_SERVICE_ROLE_KEY tidak tersedia).');
+  }
+
+  if (file.size > AVATAR_CONFIG.maxSize) {
+    throw new Error('Ukuran avatar harus kurang dari 1MB.');
+  }
+
+  if (!AVATAR_CONFIG.allowedTypes.includes(file.type as (typeof AVATAR_CONFIG.allowedTypes)[number])) {
+    throw new Error('Format avatar hanya mendukung JPG, PNG, atau GIF.');
+  }
+
+  await ensureAvatarBucket();
+
+  const timestamp = Date.now();
+  const randomString = Math.random().toString(36).substring(2, 12);
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const filePath = `${timestamp}-${randomString}-${safeName}`;
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const { error } = await supabaseAdmin.storage
+    .from(AVATAR_CONFIG.bucket)
+    .upload(filePath, buffer, {
+      contentType: file.type,
+      cacheControl: '3600',
+      upsert: false,
+    });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const { data: publicUrlData } = supabaseAdmin.storage
+    .from(AVATAR_CONFIG.bucket)
+    .getPublicUrl(filePath);
+
+  return publicUrlData.publicUrl;
+}
+
+export async function deleteAvatarFromSupabaseStorage(fileUrl: string): Promise<void> {
+  if (!supabaseAdmin || !fileUrl) return;
+  const marker = `/storage/v1/object/public/${AVATAR_CONFIG.bucket}/`;
+  const idx = fileUrl.indexOf(marker);
+  if (idx === -1) return;
+
+  const filePath = fileUrl.slice(idx + marker.length);
+  if (!filePath) return;
+
+  const { error } = await supabaseAdmin.storage
+    .from(AVATAR_CONFIG.bucket)
+    .remove([filePath]);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 export function getFileExtension(filename: string): string {
   return filename.slice(((filename.lastIndexOf('.') - 1) >>> 0) + 2);
 }
