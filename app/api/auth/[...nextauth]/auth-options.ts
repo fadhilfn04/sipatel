@@ -239,8 +239,18 @@ const authOptions: NextAuthOptions = {
       session?: Session;
       trigger?: 'signIn' | 'signUp' | 'update';
     }) {
-      if (trigger === 'update' && session?.user) {
-        token = session.user;
+      if (trigger === 'update' && token?.id) {
+        // Re-read mutable profile fields from DB and preserve existing JWT
+        // claims (sub, id, roleId, role + permissions, exp, etc.). Never
+        // replace `token` wholesale with client-supplied `session.user`.
+        const freshUser = await prisma.user.findUnique({
+          where: { id: token.id as string },
+          select: { name: true, avatar: true },
+        });
+        if (freshUser) {
+          token.name = freshUser.name || token.name;
+          token.avatar = freshUser.avatar;
+        }
       } else {
         if (user && user.roleId) {
           const role = await prisma.userRole.findUnique({
