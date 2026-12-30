@@ -709,12 +709,17 @@ export function DanaKematianDetailModal({ open, onClose, claim, onRefresh }: Dan
                       claim={activeClaim}
                       readonly={!canEditDocuments}
                       onUpdate={canEditDocuments
-                        ? (updates) => {
-                            updateMutation.mutateAsync(updates as any).then(() => {
+                        ? async (updates) => {
+                            try {
+                              await updateMutation.mutateAsync(updates as any);
                               onRefresh?.();
-                            }).catch(() => {
-                              showToast('Gagal menyimpan perubahan dokumen', 'error');
-                            });
+                            } catch (err) {
+                              showToast(
+                                err instanceof Error ? err.message : 'Gagal menyimpan perubahan dokumen',
+                                'error'
+                              );
+                              throw err;
+                            }
                           }
                         : undefined
                       }

@@ -33,7 +33,7 @@ interface DocumentRequirement {
 
 interface DocumentValidationSystemProps {
   claim: DanaKematian;
-  onUpdate?: (updates: Partial<DanaKematian>) => void;
+  onUpdate?: (updates: Partial<DanaKematian>) => void | Promise<unknown>;
   readonly?: boolean;
 }
 
@@ -117,15 +117,20 @@ export function DocumentValidationSystem({
   const [rejectNote, setRejectNote] = useState('');
   const [isRejecting, setIsRejecting] = useState(false);
 
-  const toggleVerification = (doc: DocumentRequirement, verified: boolean) => {
+  const toggleVerification = async (doc: DocumentRequirement, verified: boolean) => {
     if (pendingKeys.has(doc.key)) return;
     setPendingKeys(prev => new Set(prev).add(doc.key));
-    onUpdate?.({ [doc.verifiedKey]: verified } as Partial<DanaKematian>);
-    setTimeout(() => setPendingKeys(prev => {
-      const next = new Set(prev);
-      next.delete(doc.key);
-      return next;
-    }), 1500);
+    try {
+      await onUpdate?.({ [doc.verifiedKey]: verified } as Partial<DanaKematian>);
+    } catch {
+      // Error toast ditangani oleh parent (onUpdate)
+    } finally {
+      setPendingKeys(prev => {
+        const next = new Set(prev);
+        next.delete(doc.key);
+        return next;
+      });
+    }
   };
 
   const openRejectDialog = (doc: DocumentRequirement) => {
@@ -133,34 +138,59 @@ export function DocumentValidationSystem({
     setRejectNote('');
   };
 
-  const handleRejectConfirm = () => {
-    if (!rejectTarget || !rejectNote.trim()) return;
+  const handleRejectConfirm = async () => {
+    if (!rejectTarget || !rejectNote.trim() || isRejecting) return;
     setIsRejecting(true);
     const existingMeta = (claim.document_metadata as Record<string, any>) || {};
-    onUpdate?.({
-      [rejectTarget.verifiedKey]: false,
-      status_proses: 'pending_dokumen',
-      document_metadata: {
-        ...existingMeta,
-        [`${rejectTarget.key}_rejection_note`]: rejectNote.trim(),
-        [`${rejectTarget.key}_rejected_at`]: new Date().toISOString(),
-      },
-    } as Partial<DanaKematian>);
-    setTimeout(() => {
-      setIsRejecting(false);
+    try {
+      await onUpdate?.({
+        [rejectTarget.verifiedKey]: false,
+        status_proses: 'pending_dokumen',
+        document_metadata: {
+          ...existingMeta,
+          [`${rejectTarget.key}_rejection_note`]: rejectNote.trim(),
+          [`${rejectTarget.key}_rejected_at`]: new Date().toISOString(),
+        },
+      } as Partial<DanaKematian>);
       setRejectTarget(null);
       setRejectNote('');
-    }, 1500);
+    } catch {
+      // Biarkan dialog tetap terbuka & catatan tidak hilang saat gagal
+    } finally {
+      setIsRejecting(false);
+    }
   };
 
-  const verifyAll = () => {
-    DOCUMENT_REQUIREMENTS.forEach(doc => {
+  const verifyAll = async () => {
+    const docsToVerify = DOCUMENT_REQUIREMENTS.filter(doc => {
       const fileUrl = claim[doc.key] as string | null;
       const isVerified = claim[doc.verifiedKey] as boolean;
-      if (fileUrl && !isVerified) {
-        toggleVerification(doc, true);
-      }
+      return !!fileUrl && !isVerified && !pendingKeys.has(doc.key);
     });
+    if (docsToVerify.length === 0) return;
+
+    setPendingKeys(prev => {
+      const next = new Set(prev);
+      docsToVerify.forEach(doc => next.add(doc.key));
+      return next;
+    });
+
+    const updates: Partial<DanaKematian> = {};
+    docsToVerify.forEach(doc => {
+      (updates as Record<string, boolean>)[doc.verifiedKey] = true;
+    });
+
+    try {
+      await onUpdate?.(updates);
+    } catch {
+      // Error toast ditangani oleh parent (onUpdate)
+    } finally {
+      setPendingKeys(prev => {
+        const next = new Set(prev);
+        docsToVerify.forEach(doc => next.delete(doc.key));
+        return next;
+      });
+    }
   };
 
   const uploaded = DOCUMENT_REQUIREMENTS.filter(d => claim[d.key]).length;

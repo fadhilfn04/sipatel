@@ -340,6 +340,9 @@ export async function PUT(
     }
 
     // 3) Urutan tanggal kronologis (lib/utils/dakem-date-order.ts).
+    //    Hanya jalankan bila ada field tanggal yang diubah dalam request ini,
+    //    agar aksi non-tanggal (mis. Verifikasi/Tolak dokumen) pada pengajuan
+    //    lama tidak ikut terblokir oleh data tanggal historis yang tidak urut.
     const dateFields = [
       'tanggal_meninggal',
       'tanggal_lapor_keluarga',
@@ -351,19 +354,24 @@ export async function PUT(
       'cabang_tanggal_lapor_ke_pusat',
       'cabang_tanggal_serah_ke_ahli_waris',
     ];
-    const mergedDates: Record<string, string | null> = {};
-    for (const field of dateFields) {
-      mergedDates[field] =
-        patch[field] !== undefined
-          ? ((patch[field] as string | null) ?? null)
-          : ((existingClaim as any)[field] ?? null);
-    }
-    const dateErrors = validateDakemDateOrder(mergedDates);
-    if (dateErrors.length > 0) {
-      return NextResponse.json(
-        { error: formatDateOrderErrors(dateErrors), fields: dateErrors },
-        { status: 400 }
-      );
+    const hasDateChange = dateFields.some(
+      field => patch[field] !== undefined && patch[field] !== ((existingClaim as any)[field] ?? null)
+    );
+    if (hasDateChange) {
+      const mergedDates: Record<string, string | null> = {};
+      for (const field of dateFields) {
+        mergedDates[field] =
+          patch[field] !== undefined
+            ? ((patch[field] as string | null) ?? null)
+            : ((existingClaim as any)[field] ?? null);
+      }
+      const dateErrors = validateDakemDateOrder(mergedDates);
+      if (dateErrors.length > 0) {
+        return NextResponse.json(
+          { error: formatDateOrderErrors(dateErrors), fields: dateErrors },
+          { status: 400 }
+        );
+      }
     }
 
     // 4) Gate field inti & dokumen wajib saat submit/submit ulang ke Verifikasi Pusat.
