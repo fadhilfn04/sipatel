@@ -46,7 +46,7 @@ export async function POST(
     // Ambil kondisi pengajuan saat ini (untuk validasi aturan + audit).
     const { data: claim, error: fetchError } = await (await getClient(request))
       .from('dana_kematian')
-      .select('id, status_proses, claim_status, cabang_pemilik_kode, diklaim_oleh, nama_anggota, data_perubahan')
+      .select('id, status_proses, claim_status, cabang_pemilik_kode, cabang_asal_melapor, diklaim_oleh, nama_anggota, data_perubahan')
       .eq('id', id)
       .is('deleted_at', null)
       .maybeSingle();
@@ -80,7 +80,12 @@ export async function POST(
     } else {
       const actorCabang = await getActorCabang(actor.userId);
       const kodeCabang = actorCabang.kode_cabang || actorCabang.nama_cabang;
-      const gate = canClaimClaim(claim, { isPusat: false, userId: actor.userId, kodeCabang });
+      const gate = canClaimClaim(claim, {
+        isPusat: false,
+        userId: actor.userId,
+        kodeCabang,
+        namaCabang: actorCabang.nama_cabang,
+      });
       if (!gate.allowed) {
         const code = claim.claim_status === 'diklaim' ? 'CLAIMED_BY_OTHER' : 'CLAIM_NOT_ALLOWED';
         return NextResponse.json({ error: gate.reason, code }, { status: claim.claim_status === 'diklaim' ? 409 : 400 });
@@ -199,7 +204,7 @@ export async function DELETE(
 
     const { data: claim, error: fetchError } = await (await getClient(request))
       .from('dana_kematian')
-      .select('id, status_proses, claim_status, cabang_pemilik_kode, diklaim_oleh')
+      .select('id, status_proses, claim_status, cabang_pemilik_kode, cabang_asal_melapor, diklaim_oleh')
       .eq('id', id)
       .is('deleted_at', null)
       .maybeSingle();
@@ -214,6 +219,7 @@ export async function DELETE(
       isPusat,
       userId: actor.userId,
       kodeCabang: actorCabang.kode_cabang || actorCabang.nama_cabang,
+      namaCabang: actorCabang.nama_cabang,
     });
     if (!gate.allowed) {
       return NextResponse.json({ error: gate.reason, code: 'PERMISSION_DENIED' }, { status: 403 });

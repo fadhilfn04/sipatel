@@ -42,7 +42,7 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   verifikasi_cabang: ['pending_dokumen', 'proses_pusat', 'batal', 'ditolak'],
   pending_dokumen: ['proses_pusat', 'batal', 'ditolak'],
   revisi_pusat: ['proses_pusat', 'batal', 'ditolak'],
-  proses_pusat: ['verified', 'pending_dokumen', 'batal', 'ditolak'],
+  proses_pusat: ['verified', 'penyaluran', 'pending_dokumen', 'batal', 'ditolak'],
   verified: ['penyaluran', 'ditolak'],
   // NEW-6 (Fase 1 — keputusan bisnis): pintasan `penyaluran → selesai`
   // DIHAPUS — penyelesaian WAJIB melewati terima_ahli_waris → laporan →

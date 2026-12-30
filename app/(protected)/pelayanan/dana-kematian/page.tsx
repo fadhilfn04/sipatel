@@ -265,7 +265,10 @@ export default function DanaKematianPage() {
         setClaimToCancel(null);
       } catch (error) {
         console.error('Error canceling claim:', error);
-        showToast('Gagal membatalkan pengajuan', 'error');
+        showToast(
+          error instanceof Error && error.message ? error.message : 'Gagal membatalkan pengajuan',
+          'error',
+        );
       }
     }
   };

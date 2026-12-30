@@ -24,6 +24,7 @@ export type DanaKematianFolder =
   | 'surat-keterangan'
   | 'dokumen-pendukung'
   | 'bukti-penyerahan'
+  | 'laporan-cabang'
   | 'laporan-periode';
 
 // Folder structure in anggota bucket

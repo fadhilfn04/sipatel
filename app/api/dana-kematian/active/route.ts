@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-storage';
-import { getDakemActorContext } from '@/lib/server/dakem-enforcement';
+import { getDakemActorContext, getActorCabang } from '@/lib/server/dakem-enforcement';
+import {
+  buildPcClaimVisibilityFilter,
+  canActorViewDakemClaim,
+  sanitizeDakemClaimForActor,
+} from '@/lib/server/dakem-visibility';
 
 function getClient() {
   if (!supabaseAdmin) throw new Error('Supabase admin client not configured. Set SUPABASE_SERVICE_ROLE_KEY.');
@@ -19,7 +24,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Get active claims (not selesai, not ditolak)
-    const { data: claims, error } = await getClient()
+    let query = getClient()
       .from('dana_kematian')
       .select('*, anggota:anggota_id(nik)')
       .not('status_proses', 'in', '(selesai,ditolak)')
@@ -27,14 +32,40 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false })
       .limit(10);
 
+    let pcActorContext: {
+      isPusat: boolean;
+      userId: string;
+      kodeCabang: string | null;
+      namaCabang: string | null;
+    } | null = null;
+
+    if (actor.isCabangOnly) {
+      const actorCabang = await getActorCabang(actor.userId);
+      pcActorContext = {
+        isPusat: false,
+        userId: actor.userId,
+        kodeCabang: actorCabang.kode_cabang || actorCabang.nama_cabang || null,
+        namaCabang: actorCabang.nama_cabang || null,
+      };
+      query = query.or(buildPcClaimVisibilityFilter(actorCabang));
+    }
+
+    const { data: claims, error } = await query;
+
     if (error) throw error;
 
     if (!claims) {
       return NextResponse.json([]);
     }
 
+    const visibleClaims = pcActorContext
+      ? claims
+          .filter(row => canActorViewDakemClaim(row, pcActorContext!).allowed)
+          .map(row => sanitizeDakemClaimForActor(row, pcActorContext!))
+      : claims;
+
     // Enrich with progress and duration info
-    const enrichedClaims = claims.map(claim => {
+    const enrichedClaims = visibleClaims.map(claim => {
       const timelineFields = [
         claim.waktu_0,
         claim.waktu_1,

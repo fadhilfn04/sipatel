@@ -49,7 +49,7 @@ export async function DELETE(
 
     const { data: claim, error: fetchError } = await (await getClient(request))
       .from('dana_kematian')
-      .select('id, nama_anggota, status_proses, claim_status, cabang_pemilik_kode, data_perubahan')
+      .select('id, nama_anggota, status_proses, claim_status, cabang_pemilik_kode, cabang_asal_melapor, data_perubahan')
       .eq('id', id)
       .is('deleted_at', null)
       .maybeSingle();
@@ -78,6 +78,7 @@ export async function DELETE(
         isPusat: false,
         userId: actor.userId,
         kodeCabang: actorCabang.kode_cabang || actorCabang.nama_cabang,
+        namaCabang: actorCabang.nama_cabang,
       });
       if (!ownership.allowed) {
         return NextResponse.json({ error: ownership.reason, code: 'PERMISSION_DENIED' }, { status: 403 });

@@ -48,8 +48,18 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '10');
     const offset = (page - 1) * limit;
 
-    const orderBy = searchParams.get('orderBy') || 'created_at';
-    const orderDirection = searchParams.get('orderDirection') || 'desc';
+    const ALLOWED_ORDER_COLUMNS = new Set([
+      'created_at',
+      'updated_at',
+      'tanggal_meninggal',
+      'nama_anggota',
+      'cabang_asal_melapor',
+      'status_proses',
+      'besaran_dana_kematian',
+    ]);
+    const rawOrderBy = searchParams.get('orderBy') || 'created_at';
+    const orderBy = ALLOWED_ORDER_COLUMNS.has(rawOrderBy) ? rawOrderBy : 'created_at';
+    const orderDirection = searchParams.get('orderDirection') === 'asc' ? 'asc' : 'desc';
 
     let query = (await getClient(request))
       .from('dana_kematian')

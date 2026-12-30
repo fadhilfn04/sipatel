@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { supabaseAdmin } from '@/lib/supabase-storage';
 import { getCurrentUser, notAuthenticatedResponse } from '@/lib/rbac-server';
 import { PERMISSIONS, hasAnyPermission } from '@/lib/rbac';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
-);
+function getClient() {
+  if (!supabaseAdmin) throw new Error('Supabase admin client not configured. Set SUPABASE_SERVICE_ROLE_KEY.');
+  return supabaseAdmin;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Get all claims
-    const { data: claims, error } = await supabase
+    const { data: claims, error } = await getClient()
       .from('dana_kematian')
       .select('*')
       .is('deleted_at', null);

@@ -30,6 +30,7 @@ export const DANA_KEMATIAN_VALID_FOLDERS = new Set<string>([
   'surat-keterangan',
   'dokumen-pendukung',
   'bukti-penyerahan',
+  'laporan-cabang',
   'laporan-periode',
 ]);
 
